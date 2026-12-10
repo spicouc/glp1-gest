@@ -276,7 +276,7 @@ const M = {
   'plan.append': 'Afegeix un tram al pla',
   'plan.appendHint': 'Comença després de l\'última dosi planificada ({date}) i no modifica res del que ja hi ha dissenyat.',
   'plan.appended': 'Tram afegit: {n} dosis del {from} al {to}',
-  'plan.legendProposed': 'Proposta (pla)',
+  'plan.legendProposed': 'Proposta (règim)',
   'plan.proposalTag': 'Proposta',
   'plan.proposalNote': 'El pla és una PROPOSTA de calendari: no crea administracions i no toca el saldo real. La dosi esdevé registre només quan la registres.',
   'plan.empty': 'Encara no hi ha cap dosi planificada.',
