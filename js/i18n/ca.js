@@ -377,7 +377,7 @@ const M = {
   'plan.scope': 'Abast del canvi',
   'plan.scopeOnly': 'Només aquesta data',
   'plan.scopeFuture': 'Aquesta i les futures ({n})',
-  'plan.scopeHint': 'Per defecte el canvi s\'aplica també a les dates posteriors: les següents dosis passen a la modificada. Tria «Només aquesta data» si vols limitar-lo. Mai es toquen registres reals.',
+  'plan.scopeHint': 'Per defecte el canvi afecta NOMÉS aquesta data. Si vols estendre’l a les següents, tria-ho a l’abast (et demanarà confirmació) o recalcula les dates des del règim. Mai es toquen registres reals.',
   'plan.futureConfirm': 'Actualitzar també les {n} dosis futures d\'aquesta ploma? «Cancel·la» només canvia aquesta data.',
   'plan.phaseScope': 'Aquesta fase',
   'plan.applyToPlan': 'Aplicar al pla',

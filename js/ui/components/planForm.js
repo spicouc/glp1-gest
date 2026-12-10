@@ -271,14 +271,16 @@ export function planEntryDialog({ patient, treatment, entry }) {
   const phaseTargets = phase
     ? futureTargets.filter((p) => cmpDates(p.date, phase.to || '9999-12-31') <= 0)
     : [];
-  // Per defecte: AQUESTA I LES FUTURES (la modificada mana sobre les següents)
+  // Per defecte: NOMÉS AQUESTA DATA (edició quirúrgica). Estendre el canvi a
+  // les dates següents és una decisió explícita —i encara demana confirmació—
+  // perquè les dates futures es deriven del règim, no d'una edició puntual.
   const scopeSelect = futureTargets.length
     ? h('select', { class: 'input', name: 'scope' },
-        h('option', { value: 'future' }, t('plan.scopeFuture', { n: futureTargets.length })),
+        h('option', { value: 'only' }, t('plan.scopeOnly')),
         phaseTargets.length
           ? h('option', { value: 'phase' }, t('plan.phaseScope'))
           : null,
-        h('option', { value: 'only' }, t('plan.scopeOnly')))
+        h('option', { value: 'future' }, t('plan.scopeFuture', { n: futureTargets.length })))
     : null;
 
   const form = h('form', { class: 'form', novalidate: true },

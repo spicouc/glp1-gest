@@ -773,6 +773,20 @@ El disseny de les dates viu a la targeta **«Règim i properes dosis»**
 > Les dates ja ocupades (registre real o proposta d'una altra ploma) **es
 > salten** en recalcular: una dosi prevista per esdeveniment.
 
+**Dues decisions preses (pendents de l'issue #3):**
+
+1. **Abast per defecte de l'edició d'una data: «Només aquesta data».**
+   Estendre el canvi a les dates següents és una opció explícita del selector
+   (i encara demana confirmació), perquè les futures es deriven del règim i no
+   d'una edició puntual. Consistent amb el principi de l'app: res automàtic
+   sense consentiment explícit.
+2. **Dues dosis en una data: bloquejada al PLA, traçable al REGISTRE.**
+   Només hi ha **una proposta per data** (issue #3) perquè les dates surten del
+   règim i no es dupliquen. Per fer dues dosis el mateix dia, el camí és
+   registrar **dues administracions reals** (la fitxa del dia ofereix
+   «Crea una dosi» quan no hi ha proposta pendent): cadascuna queda amb la seva
+   ploma, el seu consum, el seu saldo i la seva traça a l'historial.
+
 #### Continuació automàtica (switch per defecte **desactivat**)
 
 Registrar una administració **mai reescriu el pla**: el registre, l'enllaç i
