@@ -8,6 +8,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -619,6 +620,116 @@ class ApiTestCase(unittest.TestCase):
         self.assertEqual(status, 404)
         status, _ = self.request("PUT", "/api/patients", token=token)  # sense cos
         self.assertEqual(status, 400)
+
+
+    # -- clínica (estoc lliure, document únic) ----------------------------
+    def test_24_clinic_estoc_lliure(self):
+        token = self.login()
+
+        status, data = self.request("GET", "/api/clinic", token=token)
+        self.assertEqual(status, 200, data)
+        self.assertIsNone(data.get("clinic"), "per defecte no hi ha document")
+
+        pen = {
+            "id": "fp1", "drugId": "mounjaro", "presentationMg": 5,
+            "initialCapacity": 240, "capacityUnit": "clicks", "clicksPerDose": 30,
+            "priceCents": 12900, "startDate": "2026-12-01", "status": "stock",
+            "updatedAt": "2026-12-10T10:00:00.000Z", "deletedAt": None,
+        }
+        doc = {"schemaVersion": 1, "updatedAt": "2026-12-10T10:00:00.000Z", "freePens": [pen]}
+        status, data = self.request("PUT", "/api/clinic", {"clinic": doc}, token=token)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(data["count"], 1, data)
+
+        status, data = self.request("GET", "/api/clinic", token=token)
+        self.assertEqual(len(data["clinic"]["freePens"]), 1, data)
+
+        # Una pujada ANTIGA no pot buidar l'estoc (mateixa regla que pacients)
+        older = {"schemaVersion": 1, "updatedAt": "2026-11-01T00:00:00.000Z", "freePens": []}
+        status, data = self.request("PUT", "/api/clinic", {"clinic": older}, token=token)
+        self.assertEqual(status, 200, data)
+        self.assertEqual(len(data["clinic"]["freePens"]), 1,
+                         "una pujada vella no pot perdre l'estoc lliure")
+
+        # La tomba més recent guanya i arriba a la resta de dispositius
+        tomb = dict(pen, updatedAt="2026-12-11T10:00:00.000Z",
+                    deletedAt="2026-12-11T10:00:00.000Z")
+        status, data = self.request(
+            "PUT", "/api/clinic",
+            {"clinic": {"updatedAt": "2026-12-11T10:00:00.000Z", "freePens": [tomb]}},
+            token=token)
+        self.assertEqual(status, 200, data)
+        self.assertTrue(data["clinic"]["freePens"][0].get("deletedAt"),
+                        "la tomba ha d'arribar als altres dispositius")
+
+        # Validació
+        status, data = self.request("PUT", "/api/clinic", {"clinic": "no"}, token=token)
+        self.assertEqual(status, 400, data)
+        status, data = self.request(
+            "PUT", "/api/clinic",
+            {"clinic": {"freePens": [{"presentationMg": 5}]}}, token=token)
+        self.assertEqual(status, 400, f"{data} — una ploma sense id s'ha de rebutjar")
+
+    def test_25_clinic_sense_token_i_auditoria(self):
+        status, _ = self.request("GET", "/api/clinic")
+        self.assertEqual(status, 401, "la clínica no és pública")
+        status, _ = self.request("PUT", "/api/clinic", {"clinic": {}})
+        self.assertEqual(status, 401)
+
+        token = self.login()
+        self.request(
+            "PUT", "/api/clinic",
+            {"clinic": {"updatedAt": "2026-12-12T00:00:00.000Z",
+                        "freePens": [{"id": "fpX", "updatedAt": "2026-12-12T00:00:00.000Z"}]}},
+            token=token)
+        con = sqlite3.connect(server.DB_PATH)
+        rows = con.execute(
+            "SELECT action, entity, entity_id FROM audit_log WHERE action='clinic.save'"
+        ).fetchall()
+        con.close()
+        self.assertTrue(rows, "s'ha d'auditar el desat de la clínica")
+        self.assertEqual(rows[-1][1], "clinic")
+
+    def test_26_clinic_no_altera_cap_pacient(self):
+        """Cap pujada de la clínica pot moure un pacient ja desat (issue #5)."""
+        token = self.login()
+        _, before = self.request("GET", "/api/patients", token=token)
+        self.request(
+            "PUT", "/api/clinic",
+            {"clinic": {"updatedAt": "2026-12-13T00:00:00.000Z",
+                        "freePens": [{"id": "fp9", "updatedAt": "2026-12-13T00:00:00.000Z"}]}},
+            token=token)
+        _, after = self.request("GET", "/api/patients", token=token)
+        self.assertEqual(json.dumps(before, sort_keys=True), json.dumps(after, sort_keys=True),
+                         "els pacients no poden canviar amb una pujada de clínica")
+        status, data = self.request("GET", "/api/clinic", token=token)
+        self.assertEqual(status, 200, data)
+        ids = [p.get("id") for p in data["clinic"]["freePens"]]
+        self.assertIn("fp9", ids, f"la ploma pujada no hi és: {data}")
+
+
+    def test_27_clinic_delete_admin(self):
+        """Buidar la clínica: admin i amb auditoria (aïllament de les proves)."""
+        token = self.login()
+        doc = {"updatedAt": "2026-12-14T00:00:00.000Z",
+               "freePens": [{"id": "fpZ", "updatedAt": "2026-12-14T00:00:00.000Z"}]}
+        status, data = self.request("PUT", "/api/clinic", {"clinic": doc}, token=token)
+        self.assertEqual(status, 200, data)
+        status, data = self.request("GET", "/api/clinic", token=token)
+        self.assertIn("fpZ", [p.get("id") for p in data["clinic"]["freePens"]], data)
+
+        status, data = self.request("DELETE", "/api/clinic", token=token)
+        self.assertEqual(status, 200, data)
+        status, data = self.request("GET", "/api/clinic", token=token)
+        self.assertIsNone(data.get("clinic"), "el DELETE ha de buidar la clínica")
+
+        status, _ = self.request("DELETE", "/api/clinic")
+        self.assertEqual(status, 401, "sense token no es pot buidar")
+
+        con = sqlite3.connect(server.DB_PATH)
+        rows = con.execute("SELECT action FROM audit_log WHERE action='clinic.clear'").fetchall()
+        con.close()
+        self.assertTrue(rows, "s'ha d'auditar el buidatge")
 
 
 if __name__ == "__main__":

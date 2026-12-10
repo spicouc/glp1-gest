@@ -113,6 +113,8 @@ export function createApi({ baseUrl = '/api' } = {}) {
     getPatients: () => req('/patients'),
     patientAudit: (id, limit = 200) => req(`/patients/${encodeURIComponent(id)}/audit?limit=${limit}`),
     putPatients: (patients) => req('/patients', { method: 'PUT', body: { patients } }),
+    getClinic: () => req('/clinic'),
+    putClinic: (clinic) => req('/clinic', { method: 'PUT', body: { clinic } }),
     getDrugs: () => req('/drugs'),
     putDrugs: (drugs) => req('/drugs', { method: 'PUT', body: { drugs } }),
 

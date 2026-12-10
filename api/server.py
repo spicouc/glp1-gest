@@ -234,6 +234,11 @@ def init_db() -> None:
                 updated_at TEXT NOT NULL,
                 data TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS clinic (
+                id TEXT PRIMARY KEY,
+                updated_at TEXT NOT NULL,
+                data TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS audit_log (
                 id TEXT PRIMARY KEY,
                 at TEXT NOT NULL,
@@ -830,6 +835,102 @@ def save_drugs(drugs: list) -> dict:
     return {"count": len(drugs)}
 
 
+# ---------------------------------------------------------------- clínica
+# Document únic de l'equip (`id='clinic'`): estoc lliure, ajustos compartits.
+# NO toca cap pacient: afegir camps aquí no mou cap registre històric (issue #5).
+
+CLINIC_ID = "clinic"
+
+
+def clinic_payload() -> dict:
+    with _db_lock, connect() as con:
+        row = con.execute("SELECT data, updated_at FROM clinic WHERE id = ?", (CLINIC_ID,)).fetchone()
+    return {
+        "clinic": json.loads(row["data"]) if row else None,
+        "updatedAt": row["updated_at"] if row else None,
+    }
+
+
+def _merge_free_pens(inc: list, st: list) -> list:
+    """Fusiona la llista d'estoc lliure per id: guanya l'`updatedAt` més recent.
+
+    Les tombes (`deletedAt`) es conserven (han d'arribar a tots els
+    dispositius) i la UI les filtra. Mateixa regla que els pacients: mai
+    marxa enrere, cap pujada vella no ressuscita una ploma esborrada.
+    """
+    by_id: dict[str, dict] = {}
+    for pen in list(st or []) + list(inc or []):
+        if not isinstance(pen, dict) or not pen.get("id"):
+            continue
+        current = by_id.get(pen["id"])
+        if current is None or str(pen.get("updatedAt") or "") >= str(current.get("updatedAt") or ""):
+            by_id[pen["id"]] = pen
+    return [by_id[k] for k in sorted(by_id)]
+
+
+def save_clinic(doc, actor: dict | None = None) -> dict:
+    if not isinstance(doc, dict):
+        raise ValueError("clinic ha de ser un objecte")
+    incoming = dict(doc)
+    incoming["id"] = CLINIC_ID
+    incoming.setdefault("schemaVersion", 1)
+    pens = incoming.get("freePens")
+    if pens is None:
+        incoming["freePens"] = []
+    elif not isinstance(pens, list):
+        raise ValueError("freePens ha de ser una llista")
+    for pen in incoming["freePens"]:
+        if not isinstance(pen, dict) or not pen.get("id"):
+            raise ValueError("ploma d'estoc sense id")
+
+    with _db_lock, connect() as con:
+        row = con.execute("SELECT data FROM clinic WHERE id = ?", (CLINIC_ID,)).fetchone()
+        stored = json.loads(row["data"]) if row else None
+
+        # Escalars: guanya el document més recent. Llistes: merge per id.
+        newer_incoming = str(incoming.get("updatedAt") or "") >= str((stored or {}).get("updatedAt") or "")
+        merged = dict(incoming) if newer_incoming else dict(stored or {})
+        merged["id"] = CLINIC_ID
+        merged["freePens"] = _merge_free_pens(incoming["freePens"], (stored or {}).get("freePens") or [])
+
+        con.execute(
+            "INSERT OR REPLACE INTO clinic (id, updated_at, data) VALUES (?,?,?)",
+            (CLINIC_ID, now(), json.dumps(merged, ensure_ascii=False)),
+        )
+        # Auditoria només si algo HA CANVIAT: la sincronització puja cada pocs
+        # segons i una fila per pujada inundaria el registre.
+        if json.dumps(merged, sort_keys=True, ensure_ascii=False) == json.dumps(
+            stored or {}, sort_keys=True, ensure_ascii=False
+        ):
+            con.commit()
+            return {"updatedAt": now(), "count": len(merged["freePens"]), "changed": False}
+        con.execute(
+            "INSERT INTO audit_log (id, at, actor_id, actor_name, action, patient_id,"
+            " entity, entity_id, before_json, after_json)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (uid("aud"), now(), (actor or {}).get("id", ""), (actor or {}).get("username", ""),
+             "clinic.save", None, "clinic", CLINIC_ID,
+             json.dumps({"freePens": len((stored or {}).get("freePens") or [])}, ensure_ascii=False),
+             json.dumps({"freePens": len(merged["freePens"])}, ensure_ascii=False)),
+        )
+        con.commit()
+    return {"updatedAt": now(), "count": len(merged["freePens"]), "changed": True}
+
+
+def clear_clinic(actor: dict | None = None) -> dict:
+    """Buida la clínica (només administració i proves aïllades)."""
+    with _db_lock, connect() as con:
+        con.execute("DELETE FROM clinic")
+        con.execute(
+            "INSERT INTO audit_log (id, at, actor_id, actor_name, action, patient_id,"
+            " entity, entity_id) VALUES (?,?,?,?,?,?,?,?)",
+            (uid("aud"), now(), (actor or {}).get("id", ""), (actor or {}).get("username", ""),
+             "clinic.clear", None, "clinic", CLINIC_ID),
+        )
+        con.commit()
+    return clinic_payload()
+
+
 # ---------------------------------------------------------------- usuaris/tokens
 def list_users() -> list:
     with _db_lock, connect() as con:
@@ -1132,6 +1233,19 @@ class Handler(BaseHTTPRequestHandler):
             self._user(admin=True)
             result = save_drugs(payload.get("drugs"))
             return 200, {**result, **drugs_payload()}
+
+        if path == "/api/clinic" and method == "GET":
+            self._user()
+            return 200, clinic_payload()
+
+        if path == "/api/clinic" and method == "PUT":
+            user = self._user()
+            result = save_clinic(payload.get("clinic"), actor=user)
+            return 200, {**result, **clinic_payload()}
+
+        if path == "/api/clinic" and method == "DELETE":
+            user = self._user(admin=True)
+            return 200, clear_clinic(user)
 
         if path == "/api/users" and method == "GET":
             self._user(admin=True)

@@ -13,6 +13,8 @@ import { t } from '../../i18n/index.js';
 import { navigate, patientPath } from '../router.js';
 import { state } from '../state.js';
 import { fmtShort, monthLabel, todayISO } from '../../core/dates.js';
+import { getDrug } from '../../core/drugs.js';
+import { visibleFreePens } from '../../data/clinic.js';
 import {
   allAdministrations,
   treatmentCosts,
@@ -105,6 +107,26 @@ export function costSummary(today = todayISO()) {
     }
   }
 
+  // Estoc lliure: plomes comprades i sense pacient assignat (són compres)
+  for (const free of visibleFreePens()) {
+    if (free.priceCents == null) continue;
+    const cents = Math.round(Number(free.priceCents));
+    const drug = getDrug(free.drugId);
+    purchaseCount += 1;
+    totalCents += cents;
+    if (monthOf(free.startDate) === month) monthCents += cents;
+    addMonth(free.startDate, cents);
+    addDrug({ drugId: free.drugId }, drug, cents, 0);
+    purchases.push({
+      date: free.startDate || null,
+      cents,
+      label: `${drug ? drug.label : free.drugId}${
+        free.presentationMg ? ` · ${formatNumber(free.presentationMg)} mg` : ''}`,
+      patient: null,
+      source: 'pen',
+    });
+  }
+
   perPatient.sort((a, b) => b.costs.totalCents - a.costs.totalCents);
   purchases.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
@@ -177,7 +199,8 @@ function purchaseRow(p) {
   return h('li', { class: 'purchase' },
     h('span', { class: 'purchase__date' }, p.date ? fmtShort(p.date) : '—'),
     h('span', { class: 'purchase__label' }, p.label),
-    h('span', { class: 'purchase__who' }, p.patient.name || p.patient.code),
+    h('span', { class: 'purchase__who' },
+      p.patient ? (p.patient.name || p.patient.code) : t('stock.freeStatus')),
     h('span', { class: 'purchase__cents' }, formatEur(p.cents)));
 }
 

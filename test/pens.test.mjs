@@ -351,3 +351,26 @@ test('l\'esquema accepta plomes esborrades i els camps nous', () => {
   assert.equal(res2.ok, false, 'estat desconegut es rebutja');
   assert.match(res2.errors.join(' '), /status/);
 });
+
+test('createPen conserva caducitat, obertura i preu a l’alta (issue #5)', () => {
+  const pen = createPen({
+    presentationMg: 5, startDate: '2026-12-01', initialCapacity: 240,
+    capacityUnit: 'clicks', clicksPerDose: 30,
+    priceCents: 12900, expiryDate: '2027-06-01', openedAt: '2026-12-02',
+  });
+  assert.equal(pen.priceCents, 12900, 'el preu es perdia en crear la ploma');
+  assert.equal(pen.expiryDate, '2027-06-01', 'la caducitat es perdia en crear la ploma');
+  assert.equal(pen.openedAt, '2026-12-02', "l'obertura es perdia en crear la ploma");
+  assert.equal(pen.currency, 'EUR');
+
+  // i el mateix a través de la ploma inicial d'un tractament
+  const initial = createInitialPen('mounjaro', '2026-12-01', {
+    priceCents: 9900, expiryDate: '2027-01-01', openedAt: '2026-12-03',
+  });
+  assert.equal(initial.priceCents, 9900);
+  assert.equal(initial.expiryDate, '2027-01-01');
+  assert.equal(initial.openedAt, '2026-12-03');
+
+  // sense preu → null (mai 0 inventat)
+  assert.equal(createPen({ presentationMg: 5 }).priceCents, null);
+});

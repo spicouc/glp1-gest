@@ -76,6 +76,13 @@ export function createPen({
   dosesPerPen = null,
   startUsed = 0,
   seq = null,
+  // Caducitat, obertura i preu: es perien a l'alta (el formulari els passava
+  // i `createPen` els descartava). Issue #5: el cost i la caducitat han de
+  // quedar desats des del primer moment.
+  expiryDate = null,
+  openedAt = null,
+  priceCents = null,
+  currency = 'EUR',
 } = {}) {
   return {
     id: uid('pen'),
@@ -93,10 +100,10 @@ export function createPen({
     startUsed: Math.max(0, Number(startUsed) || 0), // consum prèvi (en capacityUnit)
     conversion,
     // Control de caducitat/obertura (regles per fàrmac al catàleg) i cost
-    expiryDate: null,      // caducitat impresa a la ploma (YYYY-MM-DD)
-    openedAt: null,        // data d'obertura (inicia el termini de validesa)
-    priceCents: null,      // preu de compra en CÈNTIMS enters (mai floats)
-    currency: 'EUR',
+    expiryDate: expiryDate || null,   // caducitat impresa a la ploma (YYYY-MM-DD)
+    openedAt: openedAt || null,       // data d'obertura (inicia el termini de validesa)
+    priceCents: priceCents == null ? null : Math.round(Number(priceCents)),
+    currency: currency || 'EUR',
     notes,
   };
 }
@@ -353,6 +360,10 @@ export function createInitialPen(drugId, startDate = null, opts = {}) {
     notes: opts.notes || '',
     conversion: opts.conversion || null,
     seq: opts.seq ?? null,
+    expiryDate: opts.expiryDate || null,
+    openedAt: opts.openedAt || null,
+    priceCents: opts.priceCents ?? null,
+    currency: opts.currency || 'EUR',
   });
 }
 

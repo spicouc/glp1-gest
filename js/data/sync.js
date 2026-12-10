@@ -9,6 +9,7 @@
 
 import { api } from './api.js';
 import { repo } from './localRepository.js';
+import { clinicDirty, loadClinic, markClinicSynced, mergeClinic, writeClinic } from './clinic.js';
 
 export const sync = {
   status: 'idle', // idle | syncing | synced | offline | unauthorised | error | no-session
@@ -93,6 +94,31 @@ export async function pushToServer() {
   return res;
 }
 
+/**
+ * Estoc lliure (document de l'equip): baixa i fusiona amb el local.
+ * Mateixa regla que els pacients (per id, guanya l'`updatedAt` més recent).
+ */
+export async function pullClinic() {
+  const data = await api.getClinic();
+  const merged = mergeClinic(loadClinic(), data.clinic);
+  writeClinic(merged);
+  return merged;
+}
+
+/**
+ * Puja l'estoc lliure NOMÉS si ha canviat des de l'últim confirmat: sense
+ * això, cada sincronització faria un PUT (i una fila d'auditoria al servidor).
+ */
+export async function pushClinic() {
+  if (!clinicDirty()) return null;
+  const local = loadClinic();
+  const res = await api.putClinic(local);
+  const server = res && res.clinic ? res.clinic : local;
+  writeClinic(mergeClinic(local, server));
+  markClinicSynced(loadClinic());
+  return res;
+}
+
 /** Hi ha una sincronització nova demanada mentre n'hi havia una de busy. */
 let rerun = false;
 
@@ -117,6 +143,10 @@ export async function fullSync({ silent = false } = {}) {
   try {
     const pulled = await pullFromServer();
     const pushed = await pushToServer();
+    // L'estoc lliure va pel seu compte: si el servidor és vell (sense
+    // /api/clinic) o no respon, no trenca la sincronització de pacients.
+    await pullClinic().catch(() => {});
+    await pushClinic().catch(() => {});
     sync.status = 'synced';
     sync.error = null;
     sync.lastSync = new Date().toISOString();

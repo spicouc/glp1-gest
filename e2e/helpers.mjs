@@ -107,6 +107,13 @@ export async function snapshotServer() {
     if (r.ok) currentDrugs = (await r.json()).drugs || [];
   } catch { /* el catàleg no és imprescindible */ }
 
+  // I la clínica (estoc lliure): les proves d'estoc la buiden.
+  let currentClinic = null;
+  try {
+    const r = await fetch(new URL('api/clinic', BASE), { headers: { Authorization: `Bearer ${token}` } });
+    if (r.ok) currentClinic = (await r.json()).clinic || null;
+  } catch { /* sense clínica */ }
+
   const prev = fs.existsSync(SNAPSHOT)
     ? JSON.parse(fs.readFileSync(SNAPSHOT, 'utf8'))
     : null;
@@ -118,8 +125,13 @@ export async function snapshotServer() {
   const drugs = currentDrugs;
 
   fs.mkdirSync(path.dirname(SNAPSHOT), { recursive: true });
-  fs.writeFileSync(SNAPSHOT, JSON.stringify({ patients, ...(drugs ? { drugs } : {}) }, null, 2));
-  return { patients, ...(drugs ? { drugs } : {}) };
+  const payload = {
+    patients,
+    ...(drugs ? { drugs } : {}),
+    ...(currentClinic ? { clinic: currentClinic } : {}),
+  };
+  fs.writeFileSync(SNAPSHOT, JSON.stringify(payload, null, 2));
+  return payload;
 }
 
 /** Torna a pujar el snapshot (merge per `updatedAt`; no es perden dades). */
@@ -156,7 +168,27 @@ export async function restoreServer() {
     });
     if (!res.ok) throw new Error('PUT /api/drugs fallit: ' + await res.text());
   }
-  return { ok: true, patients: patients.length, drugs: drugs ? drugs.length : 0, created: out.created, updated: out.updated, kept: out.kept };
+
+  // Clínica (estoc lliure): primer es buida —el merge conservaria les plomes—
+  // i després es torna a posar l'snapshot.
+  const clinic = data.clinic || null;
+  const delClinic = await fetch(new URL('api/clinic', BASE), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (delClinic.ok || delClinic.status === 404) {
+    if (clinic) {
+      const res = await fetch(new URL('api/clinic', BASE), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ clinic }),
+      });
+      if (!res.ok) throw new Error('PUT /api/clinic fallit: ' + await res.text());
+      out.clinic = 1;
+    }
+  }
+
+  return { ok: true, patients: patients.length, drugs: drugs ? drugs.length : 0, created: out.created, updated: out.updated, kept: out.kept, clinic: out.clinic || 0 };
 }
 
 /** Buida la base de dades del servidor perquè cada provingui aïllada.
@@ -173,6 +205,15 @@ export async function resetServer() {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!del.ok) throw new Error('DELETE fallit: ' + await del.text());
+  // La clínica (estoc lliure) és un document a part: també es buida perquè
+  // cada provingui aïllada de les dades de les anteriors.
+  const delClinic = await fetch(new URL('api/clinic', BASE), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!delClinic.ok && delClinic.status !== 404) {
+    throw new Error('DELETE /api/clinic fallit: ' + await delClinic.text());
+  }
   return true;
 }
 

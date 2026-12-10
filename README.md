@@ -76,10 +76,11 @@ capa `js/data/repository.js` ja està aïllada específicament per a això.
 ```bash
 npm run test:api       # tests de l'API (Python): auth, merge, rols, tokens, catàleg, tombes,
                        #   duplicats, saldos, auditoria, purga, enllaç amb discrepància,
-                       #   pla sense ploma (29)
+                       #   pla sense ploma i CLÍNICA/estoc lliure (33)
 npm test               # tests unitaris: model, càlcul, pla, plomes, sync, catàleg,
                        #   migració v3, estats, fases, inventari, pla sense ploma,
-                       #   dates, presets de dosi i el «seam» glp1.today (122)
+                       #   dates, presets de dosi, estoc lliure i el «seam»
+                       #   glp1.today (132)
 npm run e2e            # proves de navegador: arrenca la PILA AÏLLADA (:8098)
                        #   agenda.mjs  portada «Avui»: hero, grups, registrar
                        #               des de l'agenda, navegació i tema fosc
@@ -183,6 +184,7 @@ js/
   data/                         REPOSITORI
     repository.js               API del repositori + adaptadors (localStorage, memòria)
     localRepository.js          instància per defecte (localStorage)
+    clinic.js                   ESTOC LLIURE (document de l'equip, fusió per id)
     migrations.js               cadena de migracions d'esquema (schemaVersion)
   ui/                           INTERFÍCIE
     dom.js modal.js state.js router.js
@@ -198,8 +200,9 @@ docker-compose.e2e.yml          pila E2E aïllada (:8098, volum propi)
 test/                           tests unitaris + acceptació (node --test)
 e2e/                            proves de navegador (playwright-core)
                                 runner.mjs (snapshot + suites + restauració),
-                                now, smoke, direct, pens, regimen,
-                                planestats, inventory, backup, sync, helpers
+                                agenda, now, smoke, direct, pens, regimen,
+                                stock, planestats, inventory, backup, sync,
+                                helpers
 ```
 
 ### Per què sense build
@@ -436,6 +439,15 @@ incomplets.
 ---
 
 ## Catàleg de fàrmacs
+
+> **Font oficial (issue #5)**: cada fàrmac del catàleg porta
+> `source: { label, url, checked }` amb l'enllaç a la fitxa tècnica de
+> l'EMA i la data de revisió. Es mostra a la fitxa del tractament
+> («Font oficial: EMA · Ficha técnica (SmPC) · Mounjaro · revisada el…») i
+> **no es pot perdre** editant el catàleg des d'Administració:
+> `setDrugCatalog` fa `Object.assign` i `drugSource()` llegeix del catàleg
+> base. Les conversions de clics no verificades continuen portant
+> `sourceType`, `verified`, `lastReviewed` i `warning` obligatoris (test).
 
 `js/core/drugs.js` és **dades pures**: afegir un medicament nou no toca el model
 ni la UI (els selectors es deriven del catàleg).
@@ -903,6 +915,35 @@ i `e2e/direct.mjs` (saldo en clics+dosis, diari plegat, registre amb confirmaci�
 edició de data i esborrat amb recalcul de saldos).
 
 ## Inventari de plomes, costos i dashboard
+
+### Estoc lliure (`#/plomes` → secció «Estoc lliure»)
+
+Les plomes **comprades i encara sense pacient assignat** no pertanyen a cap
+tractament: viuen en un document propi de l'equip (`id: 'clinic'`,
+`js/data/clinic.js`) i es sincronitzen amb `GET/PUT/DELETE /api/clinic`.
+
+- **Alta / edició**: fàrmac, presentació, capacitat (clics o dosis), clics per
+  dosi, **preu**, data d'alta, caducitat i obertura. Els camps es validen igual
+  que a la ploma normal.
+- **Assigna**: tria pacient i tractament → la ploma hi entra amb la seva
+  presentació, capacitat, caducitat i **preu** (`freePenOptions` → `createPen`),
+  l'anterior ploma activa queda a l'històric i l'entrada de l'estoc es tomba
+  (no s'esborra: es pot restaurar). El diàleg **avisa que NO es reassignen
+  administracions** (issue #5).
+- **Costos**: el que val l'estoc lliure compta al total, al mes i al fàrmac.
+- **Fusió**: mateixa regla que els pacients — per id de ploma guanya
+  l'`updatedAt` més recent i les **tombes arriben** (cap pujada vella no
+  ressuscita una ploma esborrada). El client només puja si algo ha canviat
+  (`clinicDirty`), així cada sincronització no fa un PUT ni una fila
+  d'auditoria.
+- `DELETE /api/clinic` (administració) buida el document: és el que fan les
+  proves E2E per aïllar-se (`resetServer`).
+
+### Costos consolidats (`#/costos`)
+
+A banda del total, del mes i de les compres, la vista consolida **per mes**
+(barrera proporcional al més car) i **per fàrmac** (cost + dosis registrades),
+amb export CSV per pacient.
 
 ### Caducitat, obertura i preu
 
