@@ -225,9 +225,19 @@ try {
   log('  diàleg d\'esborrat:', delTxt.slice(0, 150));
   if (!/2 administracions/.test(delTxt)) problems.push('El diàleg no recompta les administracions de la ploma: ' + delTxt);
   if (!/Ploma de destí/.test(delTxt)) problems.push('El diàleg no ofereix triar ploma de destí: ' + delTxt);
-  const targetLabel = await inDialog('select[name="target"] option').first().innerText();
-  if (!/#1/.test(targetLabel)) problems.push('La ploma de destí per defecte no és la #1: ' + targetLabel);
-  else log('✓ destí per defecte (més proper en el temps):', targetLabel);
+  // Issue #5: res es reassigna per defecte → el destí es TRIA.
+  const targetOptions = await inDialog('select[name="target"] option').allInnerTexts();
+  if (!/^— tria una ploma/.test((targetOptions[0] || '').trim())) {
+    problems.push('El diàleg preselecciona una ploma de destí: ' + targetOptions.join(' | '));
+  } else {
+    log('✓ sense destí preseleccionat (cal triar-lo)');
+  }
+  const targetIndex = targetOptions.findIndex((o) => /#1/.test(o));
+  if (targetIndex < 0) problems.push('No hi ha opció #1 al selector: ' + targetOptions.join(' | '));
+  else {
+    await inDialog('select[name="target"]').selectOption({ index: targetIndex });
+    log('✓ destí triat:', targetOptions[targetIndex]);
+  }
   await shot('53-esborrar-ploma');
   await dialogClick('Mou les dades i esborra');
   await page.waitForTimeout(400);

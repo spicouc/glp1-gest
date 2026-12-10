@@ -83,6 +83,8 @@ function penCard(row) {
         class: 'linklike',
         onClick: () => navigate(morePath(patient.id, 'pens')),
       }, `${patient.code}${patient.name ? ` · ${patient.name}` : ''} · ${drug ? drug.label : treatment.drugId}`),
+      h('span', {}, `${t('stock.start')} ${fmtShort(pen.startDate)}${
+        pen.openedAt ? ` · ${t('stock.opened')} ${fmtShort(pen.openedAt)}` : ''}`),
       h('span', {}, `${t('stock.balance')}: ${balance}`),
       h('span', { class: expiry.expired ? 'danger-text' : (expiry.expiringSoon ? 'warn' : 'muted') }, expiryLine),
       cost && cost.perDoseCents

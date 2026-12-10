@@ -3,7 +3,7 @@
 import { h, btn, icon, iconBtn, sectionCard, emptyState, chip, formatNumber, formatEur, penNumber } from '../dom.js';
 import { openDialog, confirmDialog, toast, formError, clearFormError } from '../modal.js';
 import { t, tStatus } from '../../i18n/index.js';
-import { drugList, getDrug, clickModeState, clicksAvailable, intervalDaysFor, resolveConversion } from '../../core/drugs.js';
+import { drugSource, drugList, getDrug, clickModeState, clicksAvailable, intervalDaysFor, resolveConversion } from '../../core/drugs.js';
 import { createTreatment, createSchedule, createCost, createInitialPen, presentationForDose, resolvePenCapacity, nextPenSeq } from '../../core/model.js';
 import {
   activeTreatment,
@@ -566,6 +566,19 @@ function phaseDialog(patient, treatment, phase) {
   close = dlg.close;
 }
 
+/** Font oficial del fàrmac (issue #5): enllaç a la fitxa tècnica i revisió. */
+function sourceLine(drug) {
+  const src = drugSource(drug);
+  if (!src || !src.url) return null;
+  return h('p', { class: 'muted small drug-source' },
+    icon('info'), ' ',
+    h('a', { href: src.url, target: '_blank', rel: 'noopener noreferrer' },
+      `${t('drugs.source')}: ${src.label}`),
+    src.checked
+      ? h('span', {}, ` · ${t('drugs.sourceChecked', { date: fmtShort(src.checked) })}`)
+      : null);
+}
+
 function treatmentCard(patient, treatment) {
   const drug = getDrug(treatment.drugId);
   const isActive = treatment.status === 'active';
@@ -588,6 +601,8 @@ function treatmentCard(patient, treatment) {
       h('dd', {}, drug ? (drug.clickMode === 'theoretical' ? t('treatment.modeClicks') : t('treatment.modeStandard')) : '—'),
       h('dt', {}, t('treatment.drug')),
       h('dd', {}, `${treatment.drugId} · ${drug ? drug.frequency : ''}`)),
+    // Font oficial del fàrmac (issue #5): fitxa tècnica + data de revisió.
+    sourceLine(drug),
     treatment.endReason ? h('p', { class: 'muted' }, `${t('treatment.finishWhy')}: ${treatment.endReason}`) : null,
     treatment.notes ? h('p', { class: 'muted' }, treatment.notes) : null,
   ];

@@ -6,14 +6,26 @@ import {
   DRUGS,
   CLICK_CONVERSIONS,
   CLICK_MODES,
+  CATALOG_VERSION,
   clickModeState,
   clicksAvailable,
   resolveConversion,
   theoreticalDisclaimer,
   clicksForDose,
   clicksPerDoseFor,
+  drugSource,
+  getDrug,
+  setDrugCatalog,
 } from '../js/core/drugs.js';
-import { createPen, presentationForDose } from '../js/core/model.js';
+import {
+  createAdministration,
+  createPatient,
+  createPen,
+  createPlanEntry,
+  createTreatment,
+  normalisePatient,
+  presentationForDose,
+} from '../js/core/model.js';
 import { registerAmount } from '../js/core/calc.js';
 import { equivalenceOf } from '../js/ui/components/summary.js';
 
@@ -170,4 +182,101 @@ test('cap conversió no oficial es mostra sense avís', () => {
     const warn = theoreticalDisclaimer(drug, conv);
     assert.ok(warn && warn.length > 10, `${id}: falta l'avís de la conversió no oficial`);
   }
+});
+
+/* ------------------------------------------------------------------ */
+/* Issue #5 · Seguretat del catàleg                                     */
+/* ------------------------------------------------------------------ */
+
+test('catàleg: cada fàrmac porta font oficial, versió vigent i dades clíniques', () => {
+  const drugs = Object.values(DRUGS);
+  assert.ok(drugs.length >= 6, `catàleg massa petit: ${drugs.length}`);
+  for (const drug of drugs) {
+    const src = drugSource(drug);
+    assert.ok(src, `${drug.id}: sense font oficial`);
+    assert.match(src.url, /^https:\/\//, `${drug.id}: la font ha de ser https`);
+    assert.ok(/EMA|FDA|SmPC|EPAR|RCP/i.test(src.label), `${drug.id}: etiqueta de font poc clara (${src.label})`);
+    assert.match(String(src.checked), /^\d{4}-\d{2}-\d{2}$/, `${drug.id}: data de revisió invàlida`);
+    assert.equal(drug.catalogVersion, CATALOG_VERSION, `${drug.id}: versió del catàleg desactualitzada`);
+    assert.ok(Array.isArray(drug.standardDosesMg) && drug.standardDosesMg.length,
+      `${drug.id}: sense dosis estàndard`);
+    assert.ok(drug.frequency === 'daily' || drug.frequency === 'weekly',
+      `${drug.id}: freqüència invàlida (${drug.frequency})`);
+    // Presentacions: la dosi estàndard ha de tenir presentació disponible
+    for (const dose of drug.standardDosesMg) {
+      assert.ok(presentationForDose(drug.id, dose) != null || !drug.penStrengthsMg,
+        `${drug.id}: sense presentació per a ${dose} mg`);
+    }
+  }
+});
+
+test('les conversions no verificades porten avís i font (no es fan servir com a oficials)', () => {
+  assert.ok(CLICK_CONVERSIONS.length > 0);
+  for (const c of CLICK_CONVERSIONS) {
+    assert.ok(c.sourceType, `conversió ${c.drugId}/${c.presentationMg} sense tipus de font`);
+    assert.match(String(c.lastReviewed), /^\d{4}-\d{2}-\d{2}$/, `${c.drugId}: sense data de revisió`);
+    if (!c.verified) {
+      assert.ok(c.warning && c.warning.length > 20,
+        `conversió NO verificada sense avís: ${c.drugId} ${c.presentationMg} mg`);
+    }
+    assert.ok(DRUGS[c.drugId], `conversió d'un fàrmac fora del catàleg: ${c.drugId}`);
+  }
+});
+
+test('edició del catàleg: pot canviar doses i notes, MAI esborrar la font (issue #5)', () => {
+  const original = { ...getDrug('mounjaro') };
+  try {
+    const src = drugSource('mounjaro');
+    assert.ok(src && src.url, "la font base ha d'existir");
+
+    // Edició de l'administració de la versió vigent (JSON: sense claus undefined)
+    setDrugCatalog([{ id: 'mounjaro', catalogVersion: CATALOG_VERSION, label: 'Mounjaro (editat)' }]);
+    assert.equal(getDrug('mounjaro').label, 'Mounjaro (editat)', "l'edició s'aplica");
+    assert.equal(getDrug('mounjaro').source.url, src.url, "l'edició no pot esborrar la font");
+
+    // Catàleg vell al servidor → es conserva el base (i la font amb ell)
+    setDrugCatalog([{ id: 'mounjaro', catalogVersion: CATALOG_VERSION - 1, label: 'Mounjaro (vell)' }]);
+    assert.equal(getDrug('mounjaro').label, 'Mounjaro (editat)', 'una versió vella no sobreescriu');
+    assert.equal(getDrug('mounjaro').source.url, src.url);
+  } finally {
+    Object.assign(DRUGS.mounjaro, original);
+  }
+});
+
+test('migració: normalitzar un pacient vell no altera cap registre històric', () => {
+  const patient = createPatient({ code: 'P-5' });
+  const treatment = createTreatment({ drugId: 'mounjaro', startDate: '2026-01-01' });
+  treatment.pens.push(createPen({
+    presentationMg: 5, startDate: '2026-01-01', initialCapacity: 240,
+    capacityUnit: 'clicks', clicksPerDose: 30, priceCents: 12900,
+  }));
+  const penId = treatment.pens[0].id;
+  treatment.administrations.push(createAdministration({
+    date: '2026-01-08', penId, mode: 'standard', value: 2.5,
+    amount: 30, unit: 'clicks', mg: 2.5, balanceBefore: 240, balanceAfter: 210,
+  }));
+  treatment.plans.push(createPlanEntry({
+    date: '2026-01-15', penId, mode: 'standard', value: 2.5,
+    amount: 30, unit: 'clicks', mg: 2.5,
+  }));
+  patient.treatments.push(treatment);
+
+  const signature = (p) => {
+    const tr = p.treatments[0];
+    return {
+      pens: tr.pens.map((x) => `${x.presentationMg}|${x.initialCapacity}|${x.capacityUnit}|${x.clicksPerDose}|${x.priceCents}|${x.startDate}`),
+      admins: tr.administrations.map((x) => `${x.date}|${x.penId}|${x.mode}|${x.value}|${x.amount}|${x.unit}|${x.mg}|${x.balanceBefore}|${x.balanceAfter}`),
+      plans: tr.plans.map((x) => `${x.date}|${x.penId}|${x.mode}|${x.value}|${x.amount}|${x.unit}|${x.status || ''}`),
+    };
+  };
+
+  const before = signature(patient);
+  const normalised = normalisePatient(patient);
+  const after = signature(normalised);
+
+  assert.deepEqual(after.pens, before.pens, 'les plomes han de quedar idèntiques');
+  assert.deepEqual(after.admins, before.admins, 'les administracions han de quedar idèntiques');
+  assert.deepEqual(after.plans, before.plans, 'les propostes han de quedar idèntiques');
+  // i la font continua llegible després de normalitzar
+  assert.ok(drugSource(normalised.treatments[0].drugId || 'mounjaro').url);
 });

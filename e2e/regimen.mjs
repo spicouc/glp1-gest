@@ -80,6 +80,13 @@ try {
   else log(`✓ ${phases} fase/s al règim`);
   if (!/Fase actual · 2,5 mg/.test(card)) problems.push('La xip no diu la fase vigent: ' + card.slice(0, 200));
 
+  // font oficial del fàrmac visible (issue #5)
+  const srcTxt = (await page.locator('.drug-source').first().innerText().catch(() => '')).replace(/\n/g, ' ');
+  const srcHref = await page.locator('.drug-source a').first().getAttribute('href').catch(() => null);
+  if (!/Font oficial/.test(srcTxt)) problems.push('No es veu la font oficial del fàrmac: ' + srcTxt.slice(0, 120));
+  else if (!/^https:\/\//.test(srcHref || '')) problems.push('La font no és un enllaç https: ' + srcHref);
+  else log('✓ font oficial:', srcTxt.slice(0, 110));
+
   // fora l'antic planificador i les eines de pintar
   if (await page.locator('.plantools').count()) problems.push('Encara hi ha eines de pintar/esborrar');
   if (await page.locator('.segmented--calendar').count()) problems.push('Encara hi ha l’alternança Registre|Pla');

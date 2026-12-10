@@ -421,6 +421,8 @@ export function penDeleteDialog(patient, treatment, pen) {
   );
   const targetSel = sorted.length
     ? h('select', { class: 'input', name: 'target', 'aria-label': t('pen.deleteTarget') },
+        // Sense destí preseleccionat (issue #5): res es reassigna per defecte.
+        h('option', { value: '' }, t('pen.deleteTargetNone')),
         sorted.map((pl) => h('option', { value: pl.id },
           `#${penNumber(treatment.pens, pl.id)}` +
           (pl.presentationMg ? ` · ${formatNumber(pl.presentationMg)} mg` : '') +
@@ -434,6 +436,7 @@ export function penDeleteDialog(patient, treatment, pen) {
       ? h('div', { class: 'field' },
           h('span', { class: 'field__label' }, t('pen.deleteTarget')),
           targetSel,
+          h('span', { class: 'field__hint' }, t('pen.deleteMoveWarn')),
           h('span', { class: 'field__hint' }, t('pen.deleteMoveHint', { n: `#${n}` })))
       : h('p', { class: 'muted small' }, t('pen.deleteNoTarget')),
     h('p', { class: 'muted small' }, t('pen.deleteHint'))
@@ -444,7 +447,8 @@ export function penDeleteDialog(patient, treatment, pen) {
     body,
     actions: [
       btn(t('app.cancel'), { variant: 'ghost', onClick: () => close() }),
-      others.length ? btn(t('pen.deleteMove'), { variant: 'primary', icon: 'edit', onClick: doMove }) : null,
+      // Acció secundària: moure canvia l'historial, no pot ser el botó principal.
+      others.length ? btn(t('pen.deleteMove'), { variant: 'secondary', icon: 'edit', onClick: doMove }) : null,
       btn(t('pen.deleteRemove'), { variant: 'danger', icon: 'trash', onClick: doRemove }),
     ].filter(Boolean),
   });

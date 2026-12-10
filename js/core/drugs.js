@@ -42,6 +42,12 @@ export const DRUGS = {
   mounjaro: {
     id: 'mounjaro',
     catalogVersion: CATALOG_VERSION,
+    // Font oficial (issue #5): fitxa tècnica/EPAR de l'EMA, revisada el 2026-12-10.
+    source: {
+      label: 'EMA · Ficha técnica (SmPC) · Mounjaro',
+      url: 'https://www.ema.europa.eu/en/medicines/human/EPAR/mounjaro',
+      checked: '2026-12-10',
+    },
     label: 'Mounjaro',
     activeSubstance: 'tirzepatida',
     frequency: 'weekly',
@@ -65,6 +71,12 @@ export const DRUGS = {
   ozempic: {
     id: 'ozempic',
     catalogVersion: CATALOG_VERSION,
+    // Font oficial (issue #5): fitxa tècnica/EPAR de l'EMA, revisada el 2026-12-10.
+    source: {
+      label: 'EMA · Ficha técnica (SmPC) · Ozempic',
+      url: 'https://www.ema.europa.eu/en/medicines/human/EPAR/ozempic',
+      checked: '2026-12-10',
+    },
     label: 'Ozempic',
     activeSubstance: 'semaglutida',
     frequency: 'weekly',
@@ -90,6 +102,12 @@ export const DRUGS = {
   wegovy: {
     id: 'wegovy',
     catalogVersion: CATALOG_VERSION,
+    // Font oficial (issue #5): fitxa tècnica/EPAR de l'EMA, revisada el 2026-12-10.
+    source: {
+      label: 'EMA · Ficha técnica (SmPC) · Wegovy',
+      url: 'https://www.ema.europa.eu/en/medicines/human/EPAR/wegovy',
+      checked: '2026-12-10',
+    },
     label: 'Wegovy',
     activeSubstance: 'semaglutida',
     frequency: 'weekly',
@@ -108,6 +126,12 @@ export const DRUGS = {
   saxenda: {
     id: 'saxenda',
     catalogVersion: CATALOG_VERSION,
+    // Font oficial (issue #5): fitxa tècnica/EPAR de l'EMA, revisada el 2026-12-10.
+    source: {
+      label: 'EMA · Ficha técnica (SmPC) · Saxenda',
+      url: 'https://www.ema.europa.eu/en/medicines/human/EPAR/saxenda',
+      checked: '2026-12-10',
+    },
     label: 'Saxenda',
     activeSubstance: 'liraglutida',
     frequency: 'daily',
@@ -124,6 +148,12 @@ export const DRUGS = {
   victoza: {
     id: 'victoza',
     catalogVersion: CATALOG_VERSION,
+    // Font oficial (issue #5): fitxa tècnica/EPAR de l'EMA, revisada el 2026-12-10.
+    source: {
+      label: 'EMA · Ficha técnica (SmPC) · Victoza',
+      url: 'https://www.ema.europa.eu/en/medicines/human/EPAR/victoza',
+      checked: '2026-12-10',
+    },
     label: 'Victoza',
     activeSubstance: 'liraglutida',
     frequency: 'daily',
@@ -159,6 +189,12 @@ export const DRUGS = {
   trulicity: {
     id: 'trulicity',
     catalogVersion: CATALOG_VERSION,
+    // Font oficial (issue #5): fitxa tècnica/EPAR de l'EMA, revisada el 2026-12-10.
+    source: {
+      label: 'EMA · Ficha técnica (SmPC) · Trulicity',
+      url: 'https://www.ema.europa.eu/en/medicines/human/EPAR/trulicity',
+      checked: '2026-12-10',
+    },
     label: 'Trulicity',
     activeSubstance: 'dulaglutida',
     frequency: 'weekly',
@@ -288,6 +324,18 @@ export function serializeDrug(drug) {
 
 export function getDrug(id) {
   return DRUGS[id] || null;
+}
+
+/**
+ * Font oficial d'un fàrmac (issue #5). Llegeix del catàleg BASE: les edicions
+ * de l'administració (doses, notes) es fan servir mentre siguin de la versió
+ * vigent, però **mai no poden esborrar la font** — `setDrugCatalog` fa
+ * `Object.assign`, així que els camps nous es conserven.
+ */
+export function drugSource(drug) {
+  const id = drug && (drug.id || drug);
+  const base = DRUGS[id];
+  return (base && base.source) || (drug && drug.source) || null;
 }
 
 export function intervalDaysFor(drug) {
