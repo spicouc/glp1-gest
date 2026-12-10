@@ -12,7 +12,7 @@ import { h, btn, emptyState, formatEur, formatNumber } from '../dom.js';
 import { t } from '../../i18n/index.js';
 import { navigate, patientPath } from '../router.js';
 import { state } from '../state.js';
-import { fmtShort, todayISO } from '../../core/dates.js';
+import { fmtShort, monthLabel, todayISO } from '../../core/dates.js';
 import {
   allAdministrations,
   treatmentCosts,
@@ -28,10 +28,25 @@ export function costSummary(today = todayISO()) {
   const month = monthOf(today);
   const perPatient = [];
   const purchases = [];
+  const byMonth = new Map(); // 'YYYY-MM' -> cèntims
+  const byDrug = new Map();  // drugId -> { label, cents, doses }
   let totalCents = 0;
   let monthCents = 0;
   let purchaseCount = 0;
   let doses = 0;
+
+  const addMonth = (iso, cents) => {
+    const key = monthOf(iso);
+    if (!key || !cents) return;
+    byMonth.set(key, (byMonth.get(key) || 0) + cents);
+  };
+  const addDrug = (treatment, drug, cents, n) => {
+    const key = treatment.drugId;
+    const cur = byDrug.get(key) || { label: drug ? drug.label : key, cents: 0, doses: 0 };
+    cur.cents += cents;
+    cur.doses += n;
+    byDrug.set(key, cur);
+  };
 
   for (const patient of state.patients) {
     if (patient.archived) continue;
@@ -54,6 +69,7 @@ export function costSummary(today = todayISO()) {
 
       totalCents += costs.totalCents;
       doses += n;
+      addDrug(treatment, drug, costs.totalCents, n);
 
       // Plomes amb preu → compra (amb la data d'alta de la ploma)
       for (const pen of penRows) {
@@ -61,6 +77,7 @@ export function costSummary(today = todayISO()) {
         const cents = Math.round(Number(pen.priceCents));
         purchaseCount += 1;
         if (monthOf(pen.startDate) === month) monthCents += cents;
+        addMonth(pen.startDate, cents);
         purchases.push({
           date: pen.startDate || null,
           cents,
@@ -75,6 +92,7 @@ export function costSummary(today = todayISO()) {
         if (cost.deletedAt) continue;
         const cents = cost.amountCents == null ? 0 : Math.round(Number(cost.amountCents));
         if (monthOf(cost.date) === month) monthCents += cents;
+        addMonth(cost.date, cents);
         if (cost.kind === 'pen') purchaseCount += 1;
         purchases.push({
           date: cost.date || null,
@@ -90,9 +108,17 @@ export function costSummary(today = todayISO()) {
   perPatient.sort((a, b) => b.costs.totalCents - a.costs.totalCents);
   purchases.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
+  // Mesos i fàrmacs, del més alt al més baix
+  const months = [...byMonth.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([key, cents]) => ({ key, cents, label: monthLabel(`${key}-01`) }));
+  const drugs = [...byDrug.values()].sort((a, b) => b.cents - a.cents);
+
   return {
     totalCents,
     monthCents,
+    months,
+    drugs,
     purchaseCount,
     purchases,
     perPatient,
@@ -122,6 +148,29 @@ function patientRow(row) {
     h('b', { class: 'agenda__delta' }, formatEur(costs.totalCents)),
     h('span', { class: 'agenda__dose' },
       perDoseCents ? `${formatEur(perDoseCents)}/${t('costs.perDose')}` : t('costs.noPrice'))));
+}
+
+/** Barra proporcional al més car (el mes o el fàrmac de referència). */
+function bar(cents, max) {
+  const pct = max > 0 ? Math.max(4, Math.round((cents / max) * 100)) : 0;
+  return h('span', { class: 'costbar' },
+    h('span', { class: 'costbar__fill', style: `width: ${pct}%` }));
+}
+
+function monthRow(m, max) {
+  return h('li', { class: 'purchase' },
+    h('span', { class: 'purchase__date' }, m.label),
+    bar(m.cents, max),
+    h('span', { class: 'purchase__cents' }, formatEur(m.cents)));
+}
+
+function drugRow(d, max) {
+  return h('li', { class: 'purchase' },
+    h('span', { class: 'purchase__date' }, d.label),
+    bar(d.cents, max),
+    h('span', { class: 'purchase__cents' }, formatEur(d.cents)),
+    h('span', { class: 'purchase__who' },
+      t(d.doses === 1 ? 'costs.doses1' : 'costs.dosesN', { n: d.doses })));
 }
 
 function purchaseRow(p) {
@@ -194,6 +243,20 @@ export function renderCosts() {
       ? h('section', { class: 'agenda__group' },
           h('h2', { class: 'agenda__grouphead' }, t('costs.perPatient')),
           h('ul', { class: 'agenda__list' }, summary.perPatient.map(patientRow)))
+      : null,
+
+    summary.months.length > 1
+      ? h('section', { class: 'agenda__group' },
+          h('h2', { class: 'agenda__grouphead' }, t('costs.byMonth')),
+          h('ul', { class: 'purchases' },
+            summary.months.map((m) => monthRow(m, summary.months[0].cents))))
+      : null,
+
+    summary.drugs.length
+      ? h('section', { class: 'agenda__group' },
+          h('h2', { class: 'agenda__grouphead' }, t('costs.byDrug')),
+          h('ul', { class: 'purchases' },
+            summary.drugs.map((d) => drugRow(d, summary.drugs[0].cents))))
       : null,
 
     summary.purchases.length

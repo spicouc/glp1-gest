@@ -1559,6 +1559,22 @@ body.has-dialog .toast {
 .purchase__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .purchase__who { grid-column: 2; font-size: .78rem; color: var(--muted); }
 .purchase__cents { grid-row: 1 / span 2; grid-column: 3; font-weight: 800; font-variant-numeric: tabular-nums; }
+.purchase .costbar { grid-column: 2; }
+.costbar {
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+  align-self: center;
+}
+.costbar__fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand), color-mix(in srgb, var(--brand) 55%, var(--proj)));
+  transition: width .3s ease-out;
+}
 .agenda__who { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .agenda__name { font-weight: 750; font-size: .98rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agenda__meta { font-size: .8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
