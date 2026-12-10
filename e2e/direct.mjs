@@ -11,7 +11,7 @@
 
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
-import { BASE, freezeToday, login, openTab, resetServer } from './helpers.mjs';
+import { BASE, freezeToday, generatePlanDates, login, openTab, resetServer } from './helpers.mjs';
 
 const EXE = process.env.CHROME_PATH || '/home/vinegart/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
 const SHOTS = process.env.SHOTS_DIR || '/tmp/opencode/glp1-shots';
@@ -221,13 +221,13 @@ try {
 
   // --- les propostes del pla NO surten aquí (això és només registre) ------
   at('propostes amagades');
+  await generatePlanDates(page);
   await openTab(page, 'Calendari');
   await page.waitForSelector('.calgrid');
-  await page.locator('.segmented--calendar').getByRole('button', { name: 'Pla', exact: true }).click();
   await page.locator('.day--plan').first().waitFor({ timeout: 12000 }).catch(() => {});
   const planCells = await page.locator('.day--plan').count();
-  if (!planCells) problems.push('El mode Pla no ha proposat cap data');
-  else log(`✓ mode Pla: ${planCells} dates proposades`);
+  if (!planCells) problems.push('El règim no ha proposat cap data');
+  else log(`✓ règim: ${planCells} dates proposades`);
 
   await openTab(page, 'Registre');
   await page.waitForSelector('.direct');

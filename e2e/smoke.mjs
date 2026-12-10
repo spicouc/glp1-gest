@@ -1,6 +1,6 @@
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
-import { BASE, freezeToday, login, openTab, resetServer } from './helpers.mjs';
+import { BASE, freezeToday, generatePlanDates, login, openTab, resetServer } from './helpers.mjs';
 
 const EXE = process.env.CHROME_PATH || '/home/vinegart/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
 const SHOTS = process.env.SHOTS_DIR || '/tmp/opencode/glp1-shots';
@@ -182,17 +182,16 @@ try {
   await page.locator('.dialog__header button').click();
   await page.waitForTimeout(250);
 
-  // --- 6b. Mode Pla: el tractament es proposa sol ------------------------
-  // El registre ràpid ja NO s'inventa dates (P0): per tenir propostes on
-  // aplicar els canvis de fase cal entrar al mode Pla, que sí que proposa el
-  // tractament estàndard del fàrmac.
-  await page.locator('.segmented--calendar').getByRole('button', { name: 'Pla', exact: true }).click();
-  await page.locator('.card', { hasText: 'Planificació per plomes' }).waitFor({ timeout: 8000 });
+  // --- 6b. Dates futures: es generen des del RÈGIM ------------------------
+  // El registre ràpid ja NO s'inventa dates (P0): les dates surten de les
+  // fases del tractament, amb un botó i previsualització.
+  await generatePlanDates(page);
+  await openTab(page, 'Calendari');
+  await page.waitForSelector('.calgrid');
   await page.locator('.day--plan').first().waitFor({ timeout: 12000 }).catch(() => {});
   const smokePlans = await page.locator('.day--plan').count();
-  if (!smokePlans) problems.push('El mode Pla no ha proposat cap data');
-  else log(`✓ mode Pla: ${smokePlans} dates proposades (disseny inicial automàtic)`);
-  await page.locator('.segmented--calendar').getByRole('button', { name: 'Registre', exact: true }).click();
+  if (!smokePlans) problems.push('El règim no ha proposat cap data');
+  else log(`✓ règim: ${smokePlans} dates proposades`);
   await page.waitForTimeout(200);
 
   // --- 7. Projecció + dosis completes ------------------------------------

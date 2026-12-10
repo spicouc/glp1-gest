@@ -27,6 +27,7 @@ import { persist, update, selectedTreatmentOf } from '../state.js';
 import {patientPath, navigate, morePath } from '../router.js';
 import { todayISO, fmtShort, isValidISO, cmpDates, addDays } from '../../core/dates.js';
 import { amountLabel, doseLabel, equivalenceLine } from '../components/summary.js';
+import { regimenCard } from '../components/regimen.js';
 
 
 export function treatmentFormDialog(patient, existing = null) {
@@ -592,7 +593,7 @@ function treatmentCard(patient, treatment) {
   ];
 
   if (isActive) {
-    nodes.push(h('h4', { class: 'subhead' }, t('treatment.schedule')));
+    nodes.push(h('h4', { class: 'subhead' }, t('regimen.phases')));
     nodes.push(
       h('ul', { class: 'schedules' },
         schedules.map((s) => {
@@ -790,6 +791,7 @@ export function renderTreatments(patient) {
     treatments.length
       ? h('div', { class: 'stack' },
           treatments.map((tr) => treatmentCard(patient, tr)),
+          active ? regimenCard({ patient, treatment: active }) : null,
           active ? costsCard(patient, active) : null)
       : emptyState(t('treatment.empty'), t('treatment.emptyHint'),
           btn(t('treatment.new'), { variant: 'primary', icon: 'plus', onClick: () => treatmentFormDialog(patient) })),

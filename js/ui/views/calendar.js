@@ -7,47 +7,14 @@
 import { h, btn, iconBtn, icon, formatNumber, sectionCard, emptyState, penColorClass, penNumber } from '../dom.js';
 import { toast, confirmDialog } from '../modal.js';
 import { t, tStatus } from '../../i18n/index.js';
-import {
-  addDays,
-  addMonths,
-  fmtLong,
-  fmtShort,
-  isSameMonth,
-  monthGrid,
-  monthLabel,
-  todayISO,
-  isValidISO,
-  WEEKDAYS_CA,
-} from '../../core/dates.js';
-import {
-  activeTreatment,
-  activePen,
-  visiblePens,
-  projectBalance,
-  scheduleAt,
-  penById,
-  plansByDate,
-  plansOnDate,
-  registerAmount,
-  tombstonePlan,
-  restorePlan,
-  allAdministrations,
-} from '../../core/calc.js';
-import {
-  clickModeState,
-  clicksAvailable,
-  dosesForPen,
-  getDrug,
-  resolveConversion,
-  theoreticalDisclaimer,
-} from '../../core/drugs.js';
-import { createPlanEntry } from '../../core/model.js';
-import { calendarState, update, persist, promptOnce, selectedTreatmentOf } from '../state.js';
-import { navigate, patientPath, morePath } from '../router.js';
+import { addDays, addMonths, fmtLong, fmtShort, isSameMonth, monthGrid, monthLabel, todayISO, isValidISO, WEEKDAYS_CA } from '../../core/dates.js';
+import { activePen, visiblePens, projectBalance, scheduleAt, penById, plansByDate, allAdministrations } from '../../core/calc.js';
+import { clickModeState, clicksAvailable, dosesForPen, getDrug, resolveConversion, theoreticalDisclaimer } from '../../core/drugs.js';
+import { calendarState, update, promptOnce, selectedTreatmentOf } from '../state.js';
+import { navigate, morePath } from '../router.js';
 import { openDaySheet } from '../components/daySheet.js';
 import { penFormDialog } from './pens.js';
 import { createQuickAdmin } from '../components/adminForm.js';
-import { planPlanner, ensurePlanner, plannerTools } from '../components/planForm.js';
 import { amountLabel, equivalenceOf, equivalenceLine } from '../components/summary.js';
 
 function quickRegister({ patient, treatment, drug, pen, cal }) {
@@ -342,26 +309,12 @@ export function renderCalendar(patient) {
   // registre real en depèn (issue #2).
 
   if (!isValidISO(cal.month)) cal.month = today;
-  if (cal.mode !== 'plan') cal.mode = 'register';
+  // El calendari NOMÉS registra i consulta: el disseny de les dates viu al
+  // «Règim» (Més → Tractament), on es deriva de les fases.
+  cal.mode = 'register';
 
-  // --- Eina activa: registre ràpid o planner de pla ---------------------
-  const registerTool = cal.mode === 'register'
-    ? quickRegister({ patient, treatment, drug, pen, cal })
-    : null;
-  const planTool = cal.mode === 'plan'
-    ? planPlanner({ patient, treatment, cal })
-    : null;
-
-  const modeToggle = h(
-    'div',
-    { class: 'segmented segmented--calendar', role: 'group', 'aria-label': t('app.mode') },
-    [['register', t('plan.toggleRegister')], ['plan', t('plan.togglePlan')]].map(([m, label]) =>
-      h('button', {
-        type: 'button',
-        class: `segmented__btn ${cal.mode === m ? 'is-selected' : ''}`,
-        onClick: () => { cal.mode = m; update('cal-mode'); },
-      }, label))
-  );
+  // --- Eina activa: registre ràpid ---------------------------------------
+  const registerTool = quickRegister({ patient, treatment, drug, pen, cal });
 
   // --- Dades derivades per a la graella --------------------------------
   const adminsByDate = new Map();
@@ -391,148 +344,12 @@ export function renderCalendar(patient) {
     return cal.quick.value !== '' && cal.quick.value !== null && Number.isFinite(v) && v > 0;
   };
 
-  const planValid = () => {
-    const p = ensurePlanner(treatment, cal);
-    if (!(Number(p.value) > 0) || !isValidISO(p.startDate)) return false;
-    return p.mode === 'clicks' ? Boolean(p.penId) : true; // sense ploma, en mg
-  };
-
-  const onDay = async (iso) => {
-    const admins = adminsByDate.get(iso) || [];
-    const plans = planMap.get(iso) || [];
-
-    // ---------- mode Pla: dissenyar el calendari ----------
-    if (cal.mode === 'plan') {
-      // Registre real → sempre s'obre la fitxa: les eines de disseny només
-      // toquen les propostes, mai les dades ja registrades.
-      if (admins.length) {
-        openDaySheet({ patient, treatment, date: iso, plans, projection: projectedByDate.get(iso) || null, quick: cal.quick });
-        return;
-      }
-
-      const p = ensurePlanner(treatment, cal);
-      const tool = p.tool || 'inspect';
-      const doseText = () => (p.mode === 'standard'
-        ? `${formatNumber(Number(p.value))} mg`
-        : `${formatNumber(Number(p.value))} ${t('admin.clicks')}`);
-
-      /** Crea la proposta d'aquesta data amb la dosi del planner (amb Desfés). */
-      const createProposal = () => {
-        if (!planValid()) { toast(t('plan.invalid'), { tone: 'warn' }); return; }
-        const plannerPen = penById(treatment, p.penId);
-        const computed = registerAmount({ mode: p.mode, value: Number(p.value), pen: plannerPen, drug });
-        if (!computed.valid) { toast(t('plan.invalid'), { tone: 'warn' }); return; }
-        // Una dosi prevista per DATA, de qualsevol ploma (issue #3): abans la
-        // comprovació era per ploma i es podien crear dues propostes el mateix
-        // dia amb plomes diferents.
-        if (plansOnDate(treatment, iso).length) {
-          toast(t('plan.alreadyThatDay'), { tone: 'warn' });
-          return;
-        }
-        const entry = createPlanEntry({
-          date: iso,
-          penId: p.penId,
-          mode: p.mode,
-          value: p.mode === 'standard' ? Number(p.value) : Math.round(Number(p.value)),
-          amount: computed.amount,
-          unit: computed.unit,
-          mg: computed.mg,
-        });
-        treatment.plans = [...(treatment.plans || []), entry];
-        persist(patient);
-        update('plan-created');
-        toast(t('plan.newEntry', { date: fmtShort(iso) }), {
-          tone: 'ok',
-          actionLabel: t('cal.undo'),
-          onAction: () => {
-            tombstonePlan(treatment, entry.id); // desfés = tomba (es sincronitza)
-            persist(patient);
-            update('plan-undone');
-            toast(t('cal.undoDone'), { tone: 'ok' });
-          },
-        });
-      };
-
-      const dayEntries = (plans || []).filter((e) => e.penId === p.penId);
-      // Propostes omeses o cancel·lades: PROTEGIDES. No es poden ni pintar ni
-      // treure d'un sol toc (abans s'hi deien igual) → primer s'han de tornar
-      // al pla des de la fitxa del dia.
-      const editable = dayEntries.filter((e) => !['omitted', 'cancelled'].includes(e.status || 'planned'));
-      const locked = editable.find((e) => e.registeredAdminId);
-
-      // --- Eina ESBORRA: treu la proposta d'aquest dia (amb Desfés) ---
-      if (tool === 'erase') {
-        if (!dayEntries.length) { toast(t('plan.eraseNone'), { tone: 'warn' }); return; }
-        if (!editable.length) { toast(t('plan.inactiveProtected'), { tone: 'warn' }); return; }
-        if (locked) { toast(t('plan.linkedLocked'), { tone: 'warn' }); return; }
-        const removed = editable.map((e) => ({ ...e }));
-        const ids = new Set(removed.map((x) => x.id));
-        for (const e of removed) tombstonePlan(treatment, e.id);
-        persist(patient);
-        update('plan-erased');
-        toast(t('plan.erased', { date: fmtShort(iso) }), {
-          tone: 'ok',
-          actionLabel: t('cal.undo'),
-          onAction: () => {
-            for (const id of ids) restorePlan(treatment, id);
-            persist(patient);
-            update('plan-restored');
-            toast(t('cal.undoDone'), { tone: 'ok' });
-          },
-        });
-        return;
-      }
-
-      // --- Eina PINTA: hi posa o hi canvia la dosi triada al planner ---
-      if (tool === 'paint') {
-        if (dayEntries.length) {
-          if (!editable.length) { toast(t('plan.inactiveProtected'), { tone: 'warn' }); return; }
-          if (locked) { toast(t('plan.linkedLocked'), { tone: 'warn' }); return; }
-          if (!planValid()) { toast(t('plan.invalid'), { tone: 'warn' }); return; }
-          const plannerPen = penById(treatment, p.penId);
-          const computed = registerAmount({ mode: p.mode, value: Number(p.value), pen: plannerPen, drug });
-          if (!computed.valid) { toast(t('plan.invalid'), { tone: 'warn' }); return; }
-          const before = editable.map((e) => ({ ...e }));
-          for (const e of editable) {
-            e.mode = p.mode;
-            e.value = p.mode === 'standard' ? Number(p.value) : Math.round(Number(p.value));
-            e.amount = computed.amount;
-            e.unit = computed.unit;
-            e.mg = computed.mg;
-          }
-          persist(patient);
-          update('plan-repainted');
-          toast(t('plan.painted', { dose: doseText(), date: fmtShort(iso) }), {
-            tone: 'ok',
-            actionLabel: t('cal.undo'),
-            onAction: () => {
-              const ids = new Set(before.map((b) => b.id));
-              treatment.plans = (treatment.plans || []).map((e) => (ids.has(e.id) ? before.find((b) => b.id === e.id) : e));
-              persist(patient);
-              update('plan-undone');
-              toast(t('cal.undoDone'), { tone: 'ok' });
-            },
-          });
-          return;
-        }
-        createProposal();
-        return;
-      }
-
-      // --- Consulta (per defecte): obre la fitxa o crea si és buit ---
-      if (dayEntries.length) {
-        openDaySheet({ patient, treatment, date: iso, plans, projection: projectedByDate.get(iso) || null, quick: cal.quick });
-        return;
-      }
-      createProposal();
-      return;
-    }
-
-    // ---------- mode Registre: administracions reals ----------
-    if (admins.length) {
-      openDaySheet({ patient, treatment, date: iso, plans, projection: projectedByDate.get(iso) || null, quick: cal.quick });
-      return;
-    }
+  /**
+   * Registre ràpid d'una data: demana confirmació explícita i crea
+   * l'administració. El comparteixen la casella del calendari i la fitxa del
+   * dia (quan aquesta té proposta, des del seu botó ràpid).
+   */
+  const quickRegisterAt = async (iso) => {
     if (!quickValid()) {
       toast(t('cal.quickInvalid'), { tone: 'warn' });
       return;
@@ -563,6 +380,29 @@ export function renderCalendar(patient) {
       actionLabel: t('cal.undo'),
       onAction: () => { result.undo(); toast(t('cal.undoDone'), { tone: 'ok' }); },
     });
+  };
+
+  const onDay = async (iso) => {
+    const admins = adminsByDate.get(iso) || [];
+    const plans = planMap.get(iso) || [];
+
+    // ---------- Registre i consulta ----------
+    // Un dia amb registre O amb proposta obre la seva fitxa: allà es pot
+    // registrar, ajornar, ometre, cancel·lar o editar. Sense res, registre
+    // ràpid d'un sol toc (amb confirmació).
+    if (admins.length || plans.length) {
+      openDaySheet({
+        patient,
+        treatment,
+        date: iso,
+        plans,
+        projection: projectedByDate.get(iso) || null,
+        quick: cal.quick,
+        onQuick: quickRegisterAt,
+      });
+      return;
+    }
+    await quickRegisterAt(iso);
   };
 
   const ctx = {
@@ -608,7 +448,7 @@ export function renderCalendar(patient) {
 
   // --- Llistat de projecció (només en mode registre) --------------------
   const upcoming = rows.filter((r) => r.date >= today).slice(0, 8);
-  const projectionList = cal.mode === 'register' && upcoming.length
+  const projectionList = upcoming.length
     ? sectionCard(
         t('treatment.schedule'),
         h('ul', { class: 'projlist' },
@@ -630,17 +470,13 @@ export function renderCalendar(patient) {
 
   return h(
     'div',
-    { class: `view view--calendar${cal.mode === 'plan' ? ' view--planmode' : ''}` },
-    h('div', { class: 'calmode' }, modeToggle),
-    cal.mode === 'plan' ? planTool : (registerTool ? registerTool.node : null),
+    { class: 'view view--calendar' },
+    registerTool.node,
     warn ? h('p', { class: 'disclaimer disclaimer--block' }, icon('info'), ' ', warn) : null,
     h('section', { class: 'card' },
       nav,
       grid,
       legend),
-    projectionList,
-    // Eines de disseny (pinta/esborra): sempre al final, enganxades a baix
-    // per arribar-hi amb el dit mentre es toquen els dies.
-    cal.mode === 'plan' ? plannerTools({ treatment, cal, onPick: () => update('planner-tool') }) : null
+    projectionList
   );
 }

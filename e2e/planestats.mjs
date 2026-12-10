@@ -10,7 +10,7 @@
 
 import { chromium } from 'playwright-core';
 import fs from 'node:fs';
-import { BASE, freezeToday, login, openTab, resetServer } from './helpers.mjs';
+import { BASE, freezeToday, generatePlanDates, login, openTab, resetServer } from './helpers.mjs';
 
 const EXE = process.env.CHROME_PATH || '/home/vinegart/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
 const SHOTS = process.env.SHOTS_DIR || '/tmp/opencode/glp1-shots';
@@ -79,14 +79,12 @@ try {
   log('✓ tractament creat');
 
   at('proposta automàtica');
+  await generatePlanDates(page);
   await openTab(page, 'Calendari');
   await page.waitForSelector('.calgrid');
-  await page.locator('.segmented--calendar').getByRole('button', { name: 'Pla', exact: true }).click();
-  await page.locator('.card', { hasText: 'Planificació per plomes' }).waitFor({ timeout: 10000 });
-  await page.locator('.card').getByRole('button', { name: /Genera el pla|Torna a generar/ }).waitFor({ timeout: 12000 });
   const day08 = await ariaOf('8 de novembre de 2026');
   if (!/Dosi prevista/.test(day08 || '')) problems.push('El 08/11 no té proposta: ' + (day08 || '(cap)'));
-  else log('✓ proposta automàtica al 08/11');
+  else log('✓ dates generades des del règim (08/11)');
 
   // --- accions d'estat a la fitxa del dia --------------------------------
   at('accions estat');
@@ -179,32 +177,20 @@ try {
   else log('✓ cancel·lada → es veu i conserva el motiu');
   await shot('82-cancel-lada');
 
-  // --- protecció: la proposta cancel·lada no es pot pintar ni treure (issue #3)
+  // --- protecció: recalcular les dates NO toca la proposta cancel·lada (issue #3)
   at('protecció inactiva');
-  const toolsBar = page.locator('.plantools');
-  if (await toolsBar.count()) {
-    await toolsBar.getByRole('button', { name: /Pinta/ }).first().click();
-    await page.waitForTimeout(150);
-    await page.locator('.day[aria-label^="9 de novembre de 2026"]').click();
-    await page.waitForTimeout(300);
-    const protToast = (await page.locator('#app-toast').innerText().catch(() => '')).replace(/\n/g, ' ');
-    const stillCancelled = await ariaOf('9 de novembre de 2026');
-    if (!/fora del pla/.test(protToast)) {
-      problems.push('La proposta cancel·lada no queda protegida en pintar: ' + (protToast || '(sense avís)'));
-    } else if (!/Cancel·lada/.test(stillCancelled || '')) {
-      problems.push('La pintura ha tocat la proposta cancel·lada: ' + stillCancelled);
-    } else {
-      log('✓ pintar sobre una proposta cancel·lada → protegida i intacta');
-    }
-    await toolsBar.getByRole('button', { name: /Consulta/ }).first().click().catch(() => {});
-    await page.waitForTimeout(150);
+  await generatePlanDates(page);
+  await openTab(page, 'Calendari');
+  await page.waitForSelector('.calgrid');
+  const stillCancelled = await ariaOf('9 de novembre de 2026');
+  if (!/Cancel·lada/.test(stillCancelled || '')) {
+    problems.push('El recàlcul ha tocat la proposta cancel·lada: ' + (stillCancelled || '(sense res)'));
   } else {
-    problems.push('No es veu la barra d\'eines del planificador (plantools)');
+    log('✓ recalcular les dates no toca la proposta cancel·lada');
   }
 
   // --- registre real intacte ---------------------------------------------
   at('registre real');
-  await page.locator('.segmented--calendar').getByRole('button', { name: 'Registre', exact: true }).click();
   await page.waitForSelector('.quick', { timeout: 5000 }).catch(() => {});
   // En mode estàndard el registre ràpid mostra xips de dosi (no un camp numèric)
   const doseChip = page.locator('.quick .dosechip').filter({ hasText: /^2,5 mg/ }).first();
@@ -217,13 +203,17 @@ try {
     const otherChip = page.locator('.quick .dosechip').filter({ hasText: /^5 mg/ }).first();
     await (await otherChip.count() ? otherChip : doseChip).click();
     const plan22Before = (await ariaOf('22 de novembre de 2026')) || '';
+    // el dia amb proposta obre la seva fitxa; des d'allà, registre ràpid
     await page.locator('.day[aria-label^="15 de novembre de 2026"]').click();
-    await page.waitForSelector('.dialog', { timeout: 5000 });
-    const confirmTxt = (await page.locator('.dialog').innerText()).replace(/\n/g, ' ');
+    await page.locator('.dialog .daysheet__quick').waitFor({ timeout: 5000 });
+    const confirmDlg = page.locator('.dialog').filter({ hasText: /Registrar .*el 15\/11\/2026/ });
+    await page.locator('.dialog .daysheet__quick').click();
+    await confirmDlg.waitFor({ timeout: 5000 }).catch(() => {});
+    const confirmTxt = (await page.locator('.dialog').last().innerText()).replace(/\n/g, ' ');
     if (!/Registrar .*el 15\/11\/2026/.test(confirmTxt)) {
       problems.push('El registre no demana confirmació amb data: ' + confirmTxt.slice(0, 180));
     }
-    await page.locator('.dialog').getByRole('button', { name: 'Registra', exact: true }).click();
+    await confirmDlg.getByRole('button', { name: 'Registra', exact: true }).click();
     await page.waitForSelector('.dialog', { state: 'detached', timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(400);
     const plan22After = (await ariaOf('22 de novembre de 2026')) || '';

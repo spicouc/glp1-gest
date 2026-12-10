@@ -31,6 +31,20 @@ export async function openTab(page, label) {
   await page.locator('.segmented--more .segmented__btn', { hasText: label }).first().click({ timeout: 10000 });
 }
 
+/**
+ * Genera les dates futures des del RÈGIM (Més → Tractament → «Actualitza les
+ * dates futures»), amb la seva previsualització i confirmació.
+ */
+export async function generatePlanDates(page) {
+  await openTab(page, 'Tractament');
+  await page.waitForSelector('.regimen', { timeout: 8000 });
+  await page.getByRole('button', { name: 'Actualitza les dates futures' }).click();
+  await page.waitForSelector('.dialog', { timeout: 5000 });
+  await page.locator('.dialog').getByRole('button', { name: 'Genera el pla', exact: true }).click();
+  await page.waitForSelector('.dialog', { state: 'detached', timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(300);
+}
+
 /** Data "d'avui" de les proves: totes les suites tenen dates fixes. */
 export const TODAY = '2026-11-27';
 

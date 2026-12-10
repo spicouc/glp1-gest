@@ -58,6 +58,14 @@ const openTrash = async () => {
 };
 
 /** Canvia de pestanya i espera la vista (torna a clicar si cal). */
+/** Tanca qualsevol diàleg obert (de dins a fora). */
+const closeDialogs = async (pg) => {
+  for (let i = 0; i < 4 && await pg.locator('.dialog').count(); i += 1) {
+    await pg.locator('.dialog').last().locator('.dialog__header button').click();
+    await pg.waitForTimeout(200);
+  }
+};
+
 const gotoTab = async (name, viewSel) => {
   for (let i = 0; i < 4; i += 1) {
     await openTab(page, name).catch(() => {});
@@ -259,49 +267,10 @@ try {
   else log('✓ ploma #2 restaurada (torna a l\'històric amb el seu número)');
   await shot('55-ploma-restaurada');
 
-  // --- presets de dosi + dosi partida (mode Pla) ---
-    at('presets');
-  await openTab(page, 'Calendari');
-  await page.waitForSelector('.calgrid');
-  await page.locator('.segmented--calendar').getByRole('button', { name: 'Pla', exact: true }).click();
-  const planner = page.locator('.card', { hasText: 'Planificació per plomes' });
-  await planner.waitFor({ timeout: 10000 });
-  await planner.getByRole('button', { name: /Genera el pla|Torna a generar/ }).waitFor({ timeout: 12000 });
-  log('✓ mode Pla (la proposta estàndard automàtica funciona)');
-
-  const presetsTxt = (await planner.locator('.presets').innerText().catch(() => '')).replace(/\n/g, ' ');
-  log('  presets:', presetsTxt);
-  if (!/3,75 mg/.test(presetsTxt) || !/6,25 mg/.test(presetsTxt)) {
-    problems.push('No es veuen els presets intermedis de count.click: ' + presetsTxt);
-  } else {
-    log('✓ presets ràpids visibles (count.click)');
-  }
-
-  // dosi partida: 15 mg en ploma de 10 mg = 90 clics → dues injeccions
-  await planner.locator('.dosechip').filter({ hasText: /^15 mg/ }).first().click();
-  await page.waitForTimeout(200);
-  const splitHint = (await planner.locator('.field__hint.warn').first().innerText().catch(() => '')).replace(/\n/g, ' ');
-  if (!/2 injeccions/.test(splitHint) || !/90 clics/.test(splitHint)) {
-    problems.push('No apareix l\'avís de dosi partida: ' + splitHint);
-  } else {
-    log('✓ avís de dosi partida:', splitHint.slice(0, 130));
-  }
-  await shot('56-presets-i-dosi-partida');
-
-  // tria un preset → s'aplica i l'equivalència es recalcula
-  await planner.locator('.dosechip--preset').filter({ hasText: '6,25 mg' }).first().click();
-  await page.waitForTimeout(250);
-  const selectedPreset = await planner.locator('.dosechip--preset.is-selected').first().innerText().catch(() => '');
-  if (!/6,25 mg/.test(selectedPreset)) problems.push('El preset triat no queda seleccionat: ' + selectedPreset);
-  else log('✓ preset 6,25 mg triat correctament');
-  const eqAfter = (await planner.locator('.eqslot').first().innerText()).replace(/\n/g, ' ');
-  if (!/38 clics/.test(eqAfter)) problems.push('L\'equivalència del preset no s\'ha recalculat: ' + eqAfter);
-  else log('✓ equivalència recalculada:', eqAfter.slice(0, 90));
-
   // --- registre amb injeccions partides
     // → xip a la fitxa del dia -----------
     at('injeccions partides');
-  await page.locator('.segmented--calendar').getByRole('button', { name: 'Registre', exact: true }).click();
+  await openTab(page, 'Calendari');
   await page.waitForSelector('.calgrid');
   await page.locator('.segmented__btn', { hasText: 'Clics' }).first().click();
   await page.locator('input[aria-label="Valor"]').fill('90');
@@ -318,7 +287,17 @@ try {
   else log('✓ la fitxa del dia mostra el xip «2 injeccions»');
   if (!/90 clics/.test(dayTxt)) problems.push('La fitxa del dia no mostra els 90 clics: ' + dayTxt.slice(0, 200));
   await shot('57-dosi-partida-fitxa-dia');
-  await page.locator('.dialog__header button').click();
+
+  // en editar, l'editor avisa que la dosi es parteix en dues injeccions
+  await page.locator('.dialog').getByRole('button', { name: 'Edita', exact: true }).click();
+  await page.waitForSelector('.dialog input[name="value"]', { timeout: 5000 });
+  const splitHint = (await page.locator('.dialog .field__hint.warn').first().innerText().catch(() => '')).replace(/\n/g, ' ');
+  if (!/2 injeccions/.test(splitHint) || !/90 clics/.test(splitHint)) {
+    problems.push('No apareix l\'avís de dosi partida en editar: ' + splitHint);
+  } else {
+    log('✓ avís de dosi partida en editar:', splitHint.slice(0, 120));
+  }
+  await closeDialogs(page);
   await page.waitForTimeout(250);
 
   at('tractament ozempic + tria de ploma');

@@ -72,7 +72,7 @@ function adminRow({ patient, treatment, admin, onDeleted }) {
   );
 }
 
-export function openDaySheet({ patient, treatment, date, projection = null, quick = null, plans = [] }) {
+export function openDaySheet({ patient, treatment, date, projection = null, quick = null, plans = [], onQuick = null }) {
   const body = h('div', { class: 'daysheet' });
   let closed = false;
 
@@ -204,6 +204,20 @@ export function openDaySheet({ patient, treatment, date, projection = null, quic
       const planList = h('ul', { class: 'daysheet__list' },
         pendingPlans.map((p) => h('li', {}, planRow(p))));
       body.appendChild(h('div', { class: 'daysheet__plans' }, planList));
+
+      // Registre ràpid d'aquesta data amb la dosi triada a la barra: mateixa
+      // confirmació que en tocar una casella buida (mai es desa sense dir-ho).
+      if (onQuick && quick && quick.value) {
+        const value = `${formatNumber(Number(quick.value))} ${quick.mode === 'clicks' ? t('admin.clicks') : 'mg'}`;
+        body.appendChild(
+          h('div', { class: 'row' },
+            btn(t('cal.quickHere', { value }), {
+              variant: 'accent',
+              icon: 'syringe',
+              cls: 'daysheet__quick',
+              onClick: () => { close(); onQuick(date); },
+            })));
+      }
     }
 
     if (!admins.length && !pendingPlans.length) {

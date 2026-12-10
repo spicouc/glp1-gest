@@ -884,7 +884,7 @@ export function generatePlan(treatment, { penId = null, mode = 'standard', value
     dates.push(date);
   }
 
-  return { ok: true, amount, unit, mg, interval, dates, maxDoses, balance, pending, shortfallAt, wanted };
+  return { ok: true, value, amount, unit, mg, interval, dates, maxDoses, balance, pending, shortfallAt, wanted };
 }
 
 function isValidPlanDate(iso) {

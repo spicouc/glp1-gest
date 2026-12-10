@@ -79,7 +79,7 @@ npm run test:api       # tests de l'API (Python): auth, merge, rols, tokens, cat
                        #   pla sense ploma (29)
 npm test               # tests unitaris: model, càlcul, pla, plomes, sync, catàleg,
                        #   migració v3, estats, fases, inventari, pla sense ploma,
-                       #   dates i el «seam» glp1.today (116)
+                       #   dates, presets de dosi i el «seam» glp1.today (122)
 npm run e2e            # proves de navegador: arrenca la PILA AÏLLADA (:8098)
                        #   agenda.mjs  portada «Avui»: hero, grups, registrar
                        #               des de l'agenda, navegació i tema fosc
@@ -89,8 +89,9 @@ npm run e2e            # proves de navegador: arrenca la PILA AÏLLADA (:8098)
                        #   direct.mjs  pestanya «Registre» (flux alternatiu)
                        #   pens.mjs    plomes: capacitat en clics, esborrar/restaurar,
                        #               presets de dosi i dosi partida en injeccions
-                       #   planner.mjs calendari de planificació per plomes
-                       #   paint.mjs   eina de calendari (pinta/esborra/consulta)
+                       #   regimen.mjs règim: fases, dates futures amb
+                       #               previsualització, registrar des de la
+                       #               targeta i consentiment de continuació
                        #   planestats.mjs estats (ajorna/omet/cancel·la) i editor de fases
                        #   inventory.mjs  caducitat, obertura, preu, costos, dashboard
                        #   backup.mjs  exportació, importació i confirmació
@@ -185,8 +186,8 @@ js/
     migrations.js               cadena de migracions d'esquema (schemaVersion)
   ui/                           INTERFÍCIE
     dom.js modal.js state.js router.js
-    components/                 summary, registerFlow, globalNav, daySheet,
-                                adminForm, backup, presets
+    components/                 summary, registerFlow, regimen, globalNav,
+                                daySheet, adminForm, backup, planForm, presets
     views/                      agenda (portada), patients, patient (capçalera +
                                 pestanyes), now (entrada), direct (Registre),
                                 more (Més), stock (inventari global), costs,
@@ -197,7 +198,7 @@ docker-compose.e2e.yml          pila E2E aïllada (:8098, volum propi)
 test/                           tests unitaris + acceptació (node --test)
 e2e/                            proves de navegador (playwright-core)
                                 runner.mjs (snapshot + suites + restauració),
-                                now, smoke, direct, pens, planner, paint,
+                                now, smoke, direct, pens, regimen,
                                 planestats, inventory, backup, sync, helpers
 ```
 
@@ -265,7 +266,7 @@ Accions per pacient: `Entra a la fitxa` (text) + `Edita` · `Arxiva`/`Desarxiva`
   tombes passats **30 dies** (`GLP1_TOMBSTONE_DAYS`) i la còpia de seguretat
   (`Exporta`) no les inclou. Si queden sense pacients, es mostra l'estat buit
   amb `Nou pacient`.
-- A la fitxa de cada dia i al planner hi ha les esborranades respectives:
+- A la fitxa de cada dia hi ha les esborranades respectives:
   `Treu-la del pla` (una data) i **`Esborra tot el pla`** (confirma i conserva
   les dates ja registrades a l'historial; els registres reals no es toquen).
 
@@ -499,7 +500,8 @@ sobre la taula del catàleg (per exemple, per a la variant de 3 mL).
   consum és exacte: es poden registrar mitges dosis i clics solts. A les de
   **doses** (Ozempic, Saxenda, Victoza, Trulicity) el consum real és **1 dosi
   per administració** i els clics només serveixen per a la dosi (registre de
-  mg). L'equivalència es mostra a la fitxa, al registre ràpid i al planner, i
+  mg). L'equivalència es mostra a la fitxa, al registre ràpid i al formulari
+  d'administració, i
   quan no n'hi ha es diu per què (nota del fàrmac).
 - **Presets de dosi** (prenent de [count.click](https://count.click/es)): sota
   dels xips hi ha `½ dosi` i `¼ dosi` de la ploma triada i les **dosis
@@ -546,7 +548,7 @@ mai a una taula universal.
 L'equivalència clics ↔ mg es mostra a tot arreu on hi ha una dosi (mai amagada):
 
 - **Línia `EQUIVALÈNCIA 2,5 mg = 60 clics [Equivalència teòrica]`** a la fitxa
-  del pacient, al registre ràpid del calendari i al planner de pla.
+  del pacient, al registre ràpid del calendari i al formulari d'administració.
 - **Xips de dosi de dues línies**: a sobre la dosi en mg, a sota els clics
   (`2,5 mg` / `60 clics`) calculats per a **la presentació de la ploma triada**.
 - **Fitxa d'un dia**: dosi administrada, equivalència i avís teòric.
@@ -714,94 +716,50 @@ Cada dia distingeix: administració registrada (sòlid), **dosi prevista del pla
 (discontinu, tintada amb el color de la ploma i etiqueta `#n`), pauta prevista
 (discontinu violeta) i dia actual.
 
-### Modes: Registre | Pla
+### Registre i consulta (un sol mode)
 
-El calendari té dues eines separades (selector a dalt):
+El calendari té **una sola eina: tocar un dia** (abans tenia els modes
+*Registre* | *Pla* i una barra d'eines de pintar/esborrar; s'han retirat):
 
-| Mode | Què fa | Què toca |
-|---|---|---|
-| **Registre** | tocar un dia buit demana **confirmació** (dosi · data · ploma) i després crea una **administració real** amb el valor seleccionat | saldo real de la ploma |
-| **Pla** | tocar un dia hi posa una **dosi prevista** (entrada `plans`) | res del passat |
-
-**Pla (dissenyar el calendari segons les plomes):**
+| Què hi ha a la data | Què passa en tocar-la |
+|---|---|
+| **Administració registrada** | s'obre la fitxa del dia (editar / esborrar) |
+| **Proposta del règim** | s'obre la fitxa del dia: `Registra aquesta dosi`, `Edita la dosi prevista`, `Ajorna` · `Omet` · `Cancel·la` · `Treu-la del pla` |
+| **Res** | registre ràpid amb la dosi triada a la barra → **confirmació** (dosi · data · ploma) i `Desfés` |
 
 > El pla és una **PROPOSTA** de calendari: no crea administracions i no toca el
-> saldo real. La dosi esdevé registre real **només quan la registres**. La nota
-> es mostra sempre dins del planner i la fitxa de cada data marcada amb
-> l'etiqueta **«Proposta»**.
+> saldo real. La dosi esdevé registre real **només quan la registres** (l'etiqueta
+> **«Proposta»** ho marca a la fitxa de cada data).
 
-1. **En entrar al mode Pla amb un tractament sense pla, l'app proposa el
-   tractament ESTÀNDARD** del fàrmac (primera dosi del catàleg, cadència del
-   fàrmac i tantes dosis com hi capiguin a la ploma). Es fa un sol cop per
-   tractament: es pot modificar o esborrar al teu gust.
-2. Tria **ploma**, **dosi**, **data d'inici**, **interval** i **nombre de dosis**
-   (la pista mostra quines dosis cap la ploma amb aquesta quantitat).
-3. `Genera el pla` reparteix les dates (p. ex. ploma #3 = 4 dosis els dies
-   20/11, 27/11, 4/12 i 11/12). Tornar a generar **reemplaça** el pla d'aquesta
-   ploma (amb confirmació); `Esborra tot el pla` l'esborra (conserva les dates
-   ja registrades). Cap acció toca registres reals.
-4. **Disseny progressiu amb diferents dosis**: canvia la dosi al selector i
-   prem **`Afegeix un tram al pla`** → s'annadeix **després de l'última data
-   planificada** (la pista en diu la data) i **no modifica res** del que ja hi
-   ha. Així es pot dissenyar, per exemple, 2,5 mg fins al 11/12 i 5 mg a partir
-   del 15/12, tram a tram.
-5. **Pujar o abaixar la dosi de cop (abast)**: tria la dosi i prem
-   **`Aplica la dosi a les propostes`** amb abast **`Tot el pla`** (per
-   defecte) o **`A partir de la data`** → canvia les propostes pendents
-   d'aquella ploma (pujar o baixa) en una sola acció, amb confirmació i
-   recompte (*«Aplicar 2,5 mg a les 6 propostes de TOT el pla? Els registres
-   reals no es toquen»*). Així no cal editar-les una a una.
-6. **Cobertura de les plomes**: cada ploma amb el seu color, quantes dosis
-   planificades, de quina data a quina, què en quedarà després del pla i, si la
-   ploma no arriba, quant falta i des de quina data.
-7. **Ploma següent**: quan la ploma planificada s'esgota, l'app proposa la data
-   d'inici de la següent (última data planificada + interval) amb un botó
-   `Crea la ploma següent` que obre l'alta amb la data ja triada.
-8. Tocant una data prevista s'obre la fitxa amb: `Registra aquesta dosi`
-   (esdevé administració real i l'entrada queda com a **feta**, visible a
-   l'historial), `Edita la dosi prevista` (mou data, canvia ploma o dosi) i
-   `Treu-la del pla`.
-9. En registrar una data real que tingui proposta (amb la mateixa ploma, o
-   una **prescrita sense ploma**), l'entrada queda **enllaçada
-   automàticament** — encara que la dosi no coincideixi: la proposta conserva
-   la prescrita i l'administració, la real —; si la proposta no tenia ploma,
-   **rep la amb què es va registrar**. Si esborres l'administració, la data
-   torna a quedar pendent.
-10. **Pla sense ploma (desacoblament #2)**: al selector de ploma hi ha
-   l'opció **`Sense ploma (mg)`** → es dissenya la pauta **en mg** sense
-   dependre de cap ploma. La cobertura hi afegeix una fila *«N propostes en mg
-   sense ploma assignada»*, les cel·les es veuen en mg i **sense marca de ploma**
-   i el planificador explica que «el pla prescrit en mg no depèn de cap ploma».
-   La ploma **s'assigna després** (en registrar o editant la proposta);
-   canviar-ne una **no altera la pauta** (només es recalcula la quantitat amb
-   la presentació nova); la manca d'inventari només és un **avís**, i el
-   **registre real continua exigint ploma compatible**. En generar, les dates
-   ja ocupades (registre real o proposta d'una altra ploma) **es salten**: una
-   dosi prevista per esdeveniment.
+### Dates futures: el règim (`Més → Tractament`)
 
-#### Eina de calendari: Pinta / Esborra / Consulta
+El disseny de les dates viu a la targeta **«Règim i properes dosis»**
+(`js/ui/components/regimen.js`); el calendari només mostra el resultat:
 
-Al mode Pla apareix una **barra fixa, sempre visible a baix** de la pantalla
-(com una barra d'eines de pintura) per editar molts dies seguits **sense obrir
-cap diàleg**. Hi viu **tot el disseny de dosis**: dalt les eines
-(`Consulta · Pinta · dose · Esborra`) i a sota els **xips de dosi + presets** (i
-el camp de clics lliures si el mode és clics) — mateix estat que la targeta del
-planificador, així que la tria es reflecteix a tot arreu. Fa ~105 px, deixa
-espai al final de la vista per no tapar res i els avisos hi pugen a sobre:
+1. **Fases del règim**: cada fase aporta **dosi + interval + data d'inici**
+   (titulació → manteniment). Es llisten, s'editen i s'afegeixen des de la seva
+   fila, amb la fase vigent marcada.
+2. **Properes dosis**: les dates pendents amb data, dosi i ploma. Per a cadascuna,
+   `Registra` (directe, amb confirmació) o `⋯` (obre la fitxa de la data amb
+   totes les accions d'estat).
+3. **Cobertura de les plomes**: quant consumeix el pla a cada ploma, què en
+   quedarà després i, si no arriba, quant falta; amb `Crea la ploma següent`
+   (data ja calculada).
+4. **`Actualitza les dates futures`**: **UNA** acció que recalcula les dates
+   pendents a partir de la fase actual, amb **previsualització** de les dates i
+   confirmació. Mai toca un registre real; les dates **omeses i cancel·lades es
+   conserven** (les noves es salten les seves dates) i, si ja hi ha dates
+   pendents, el recàlcul comença per la primera d'elles (no es perd cobertura).
+5. **Pla sense ploma (desacoblament #2)**: sense ploma, les dates es
+   dissenyen **en mg** i la ploma s'assigna després (en registrar o editant la
+   data). La cobertura hi afegeix la fila *«N propostes en mg sense ploma
+   assignada»*; canviar de ploma **no altera la pauta**, només recalcula la
+   quantitat, i el **registre real continua exigint ploma compatible**.
+6. **Continuació automàtica**: switch a peu de targeta, per defecte
+   **desactivat** (vegeu més avant).
 
-| Eina | Què fa en tocar un dia |
-|---|---|
-| **Consulta** (per defecte) | obre la fitxa del dia (proposta o registre), com sempre |
-| **Pinta** | hi **posa o hi canvia** la dosi triada **a la mateixa barra**; el botó la mostra (`Pinta · 5 mg`) |
-| **Esborra** | **treu** la proposta d'aquell dia (amb `Desfés`) |
-
-- Cada acció de pintar/esborrar té **`Desfés`**.
-- Les dates amb **registre real** sempre obren la fitxa: aquestes eines **només
-  toquen propostes** de pla; mai es modifica cap dada ja registrada, i una
-  proposta ja registrada (enllaçada a una administració) també queda protegida.
-- L'eina, com la dosi i l'abast, es desa per pacient. La targeta de
-  **Planificació** (interval, dates, generar, abast d'aplicació i la pista de
-  les eines) es queda a dalt, on sempre ha sigut.
+> Les dates ja ocupades (registre real o proposta d'una altra ploma) **es
+> salten** en recalcular: una dosi prevista per esdeveniment.
 
 #### Continuació automàtica (switch per defecte **desactivat**)
 
@@ -819,8 +777,8 @@ l'extensió són tres passos separats.
    antic, el primer tràfec és la pròxima data ≥ avui.
 3. **Re-nivellació**: **no existeix** en registrar. Canviar les propostes ja
    escrites només passa per edicions explícites amb previsualització (editor de
-   fases, eina Pinta, editor de la data prevista o l'opció «actualitzar les
-   futures» en editar una dosi real).
+   fases, `Actualitza les dates futures` del règim, editor de la data prevista o
+   l'opció «actualitzar les futures» en editar una dosi real).
 
 El consentiment és explícit i per defecte **fora**: `autoPlanConsent` (`false`
 també als tractaments creats abans del canvi, perquè l'interruptor antic estava
@@ -855,8 +813,9 @@ Regles de protecció del pla:
 - **Una dosi prevista per data**: no es pot crear una proposta en una data que
   ja en tingui cap, **de qualsevol ploma** (abans la comprovació era per ploma i
   es podien crear dues propostes el mateix dia amb plomes diferents).
-- **Propostes omeses o cancel·lades protegides**: les eines Pinta i Esborra no
-  hi toquen (abans sí): primer cal tornar-les al pla des de la fitxa del dia.
+- **Propostes omeses o cancel·lades protegides**: el recàlcul del règim no les
+  substitueix ni les tomba (les dates noves es salten les seves); per tornar-les
+  al pla cal fer-ho des de la fitxa del dia.
 - Reservar una data ocupada (registre real o altra proposta) en el recàlcul de
   cadència es compta com a **conflicte** i es deixa la data tal com estava.
 - **Solapament de fases**: dues fases amb tram explícit no es poden creuar
@@ -1067,8 +1026,9 @@ metadades, ploma ja començada, **esborrar movent les dades**, paperera i
 **restaurar**, presets de dosi, avís i xip d'injeccions partides) i la
 **tria de plomes d'Ozempic** (selector amb 0,25 · 0,5 · 1 · 2 mg, ploma creada
 amb la presentació triada i selector del registre ràpid amb les dues plomes),
-`e2e/planner.mjs` verifica el calendari de pla (generar, tocar dies, registrar
-una data prevista i persistència) i `e2e/backup.mjs` comprova exportació,
+`e2e/regimen.mjs` verifica el règim (targeta, fases, dates amb
+previsualització, registrar des de la targeta, fitxa de la data, calendari sense
+modes i persistència) i `e2e/backup.mjs` comprova exportació,
 validació d'importació i confirmació de substitució.
 
 `test/plan.test.mjs` cobreix a més: repartició de dates del pla, detecció de
@@ -1083,10 +1043,10 @@ dosi, migració **doses → clics**, consum prèvi, resum de dosis, **esborrar
 movent/esborrant les dades** (tomba, numeració congelada, promoció de l'activa),
 **restaurar**, presets i validació de l'esquema amb plomes esborrades.
 
-`e2e/planner.mjs` verifica el calendari de pla de punta a punta: generar,
-tocar dies, registrar una data prevista, **interruptor de continuació per
-defecte desactivat** i **allargament automàtic amb consentiment explícit**,
-**edició d'una dosi aplicada a les futures** i persistència.
+`e2e/regimen.mjs` verifica el règim de punta a punta: generar dates amb
+**previsualització**, registrar des de la targeta, **interruptor de continuació
+per defecte desactivat** i **edició d'una data amb abast a les futures**
+(`e2e/planestats.mjs`) i persistència.
 
 `e2e/planestats.mjs` verifica a més que **registrar una dosi diferent de la
 prevista deixa intactes les propostes futures** (P0) i que el registre demana
