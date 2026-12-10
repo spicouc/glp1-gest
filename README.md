@@ -138,7 +138,9 @@ En aquesta màquina el Chromium de Playwright necessita
 
 ### Git
 
-El projecte viu a **github.com/spicouc/glp1** (branca `main`). Al final de cada
+El projecte viu a **github.com/spicouc/glp1-gest** (branca `main`, remot
+`origin`). El repo anterior, **github.com/spicouc/glp1**, queda com a remot
+`glp1` (només de referència; els `npm run push` van al nou). Al final de cada
 tongada de feina:
 
 ```bash
