@@ -6,7 +6,7 @@ import { todayISO } from '../core/dates.js';
 import { activeTreatment, visibleTreatments } from '../core/calc.js';
 
 export const state = {
-  route: { name: 'patients', params: {} },
+  route: { name: 'agenda', params: {} },
   patients: [],
   /** recordatori d'última exportació */
   lastExportAt: null,

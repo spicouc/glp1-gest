@@ -186,7 +186,7 @@ try {
   await a.waitForTimeout(500);
 
   // ---------- tancar sessió ---------------------------------------------
-  await a.goto(new URL('#/', BASE).toString(), { waitUntil: 'networkidle' });
+  await a.goto(new URL('#/pacients', BASE).toString(), { waitUntil: 'networkidle' });
   await a.locator('button[aria-label="Surt de la sessió"]').click();
   await a.waitForSelector('.view--login', { timeout: 10000 });
   log('✓ sortida de sessió → pantalla d\'entrada');

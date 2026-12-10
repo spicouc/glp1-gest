@@ -162,13 +162,18 @@ export async function resetServer() {
   return true;
 }
 
-/** Entra a l'aplicació i espera la llista de pacients. */
+/**
+ * Entra a l'aplicació i acaba AL LLISTAT DE PACIENTS.
+ * La portada de l'app és l'agenda («Avui»), però les proves de flux treballen
+ * des de la llista: un cop autenticats, hi naveguem.
+ */
 export async function login(page) {
   const { user, pass } = credentials();
   await page.waitForSelector('.view--login', { timeout: 20000 });
   await page.fill('.view--login input[name="username"]', user);
   await page.fill('.view--login input[name="password"]', pass);
   await page.click('.view--login button[type="submit"]');
+  await page.evaluate(() => { window.location.hash = '#/pacients'; });
   await page.waitForSelector('.view--patients', { timeout: 20000 });
 }
 

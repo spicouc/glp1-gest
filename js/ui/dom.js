@@ -53,6 +53,7 @@ export function icon(name, cls = '') {
     chevronLeft: 'M15 18l-6-6 6-6',
     chevronRight: 'M9 18l6-6-6-6',
     dots: 'M6 12h.01M12 12h.01M18 12h.01',
+    euro: 'M16.5 5.6a8 8 0 1 0 0 12.8M4.5 10.4h7.5M4.5 13.6h7.5',
     plus: 'M12 5v14M5 12h14',
     check: 'M20 6L9 17l-5-5',
     close: 'M18 6L6 18M6 6l12 12',

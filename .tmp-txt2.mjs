@@ -1,0 +1,21 @@
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+const EXE = '/home/vinegart/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
+const BASE = 'http://127.0.0.1:8098/';
+const pass = /^GLP1_ADMIN_PASSWORD=(.+)$/m.exec(fs.readFileSync('.env','utf8'))?.[1]?.trim() || 'x';
+const b = await chromium.launch({ executablePath: EXE, headless: true, args:['--no-sandbox','--disable-dev-shm-usage'] });
+const p = await (await b.newContext({ viewport:{width:390,height:844} })).newPage();
+await p.addInitScript(() => { try { localStorage.setItem('glp1.today','2026-11-27'); } catch {} });
+await p.goto(BASE, { waitUntil:'networkidle' });
+await p.fill('.view--login input[name="username"]','admin');
+await p.fill('.view--login input[name="password"]', pass);
+await p.click('.view--login button[type="submit"]');
+await p.waitForSelector('.agenda__name', { timeout: 15000 });
+console.log('HTML:', await p.locator('.agenda__name').first().innerHTML());
+console.log('CODEPOINTS:', await p.locator('.agenda__name').first().evaluate(el => [...el.textContent].map(c => c.codePointAt(0).toString(16)).join(' ')));
+const dump = await p.evaluate(() => {
+  const keys = Object.keys(localStorage);
+  return keys;
+});
+console.log('LS keys:', dump.join(', '));
+await b.close();

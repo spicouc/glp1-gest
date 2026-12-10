@@ -118,19 +118,17 @@ function patientCard(patient) {
     h(
       'div',
       { class: 'card__actions' },
+      // Primary amb text (és l'acció de sempre); la resta, d'icona: la
+      // targeta queda neta i els noms continuen sent accessibles (aria-label).
       btn(t('patients.open'), { variant: 'primary', icon: 'user', onClick: () => navigate(patientPath(patient.id)) }),
-      btn(t('app.edit'), { variant: 'secondary', icon: 'edit', onClick: () => patientFormDialog(patient) }),
-      btn(archived ? t('patients.unarchive') : t('patients.archive'), {
-        variant: 'ghost',
-        icon: 'archive',
-        onClick: () => {
-          patient.archived = !archived;
-          persist(patient);
-          update('archive');
-        },
+      iconBtn('edit', t('app.edit'), () => patientFormDialog(patient)),
+      iconBtn('archive', archived ? t('patients.unarchive') : t('patients.archive'), () => {
+        patient.archived = !archived;
+        persist(patient);
+        update('archive');
       }),
-      btn(t('patients.delete'), { variant: 'danger', icon: 'trash', onClick: deleteIt }),
-      btn(t('patients.export'), { variant: 'ghost', icon: 'download', onClick: () => exportPatient(patient) })
+      iconBtn('trash', t('patients.delete'), deleteIt, { variant: 'ghost', cls: 'is-danger' }),
+      iconBtn('download', t('patients.export'), () => exportPatient(patient))
     )
   );
 }

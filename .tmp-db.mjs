@@ -1,0 +1,20 @@
+import { chromium } from 'playwright-core';
+import fs from 'node:fs';
+const EXE = '/home/vinegart/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome';
+const BASE = 'http://127.0.0.1:8098/';
+const pass = /^GLP1_ADMIN_PASSWORD=(.+)$/m.exec(fs.readFileSync('.env','utf8'))?.[1]?.trim() || 'x';
+const b = await chromium.launch({ executablePath: EXE, headless: true, args:['--no-sandbox','--disable-dev-shm-usage'] });
+const p = await (await b.newContext()).newPage();
+await p.goto(BASE, { waitUntil:'networkidle' });
+await p.fill('.view--login input[name="username"]','admin');
+await p.fill('.view--login input[name="password"]', pass);
+await p.click('.view--login button[type="submit"]');
+await p.waitForTimeout(2500);
+const info = await p.evaluate(() => {
+  const raw = localStorage.getItem('glp1.db.v1');
+  const db = JSON.parse(raw);
+  const arr = Array.isArray(db) ? db : (db.patients || Object.values(db));
+  return arr.map(x => ({ code: x.code, name: x.name, keys: Object.keys(x).slice(0,8) }));
+});
+console.log(JSON.stringify(info, null, 1));
+await b.close();

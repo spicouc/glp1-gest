@@ -6,6 +6,12 @@ import { state, update, onChange, loadPatients } from './ui/state.js';
 import { startRouter, navigate, patientsPath } from './ui/router.js';
 import { renderPatients } from './ui/views/patients.js';
 import { renderPatient } from './ui/views/patient.js';
+import { renderAgenda, agendaRows } from './ui/views/agenda.js';
+import { renderStock } from './ui/views/stock.js';
+import { renderCosts } from './ui/views/costs.js';
+import { renderMenu } from './ui/views/menu.js';
+import { globalNav } from './ui/components/globalNav.js';
+import { NAV_ROUTES } from './ui/router.js';
 import { renderAdmin } from './ui/views/admin.js';
 import { renderLogin } from './ui/views/login.js';
 import { api } from './data/api.js';
@@ -180,14 +186,32 @@ function render(reason = 'state') {
       ? renderAdmin()
       : route.name === 'patient'
         ? renderPatient(route.params)
-        : renderPatients();
+        : route.name === 'agenda'
+          ? renderAgenda()
+          : route.name === 'stock'
+            ? renderStock()
+            : route.name === 'costs'
+              ? renderCosts()
+              : route.name === 'menu'
+                ? renderMenu()
+                : renderPatients();
+
+    // Navegació inferior a les seccions globals (la fitxa no la porta: allà
+    // ja hi ha les seves 4 pestanyes).
+    if (NAV_ROUTES.includes(route.name)) {
+      view.classList.add('view--nav');
+      const badge = route.name === 'agenda'
+        ? agendaRows().filter((r) => r.kind === 'late' || r.kind === 'today').length
+        : 0;
+      view.appendChild(globalNav(route.name, { badge }));
+    }
 
     // On érem abans de substituir-ho tot (només si continuem a la mateixa ruta)
     const keep = routeChanged ? null : captureView(el);
 
     clear(el);
     el.appendChild(view);
-    document.title = `${route.name === 'patient' ? route.params.id : route.name === 'admin' ? t('admin.title') : t('nav.patients')} · ${t('app.title')}`;
+    document.title = `${titleOf(route)} · ${t('app.title')}`;
     if (routeChanged) {
       lastRouteKey = routeKey;
       if (route.name === 'patient') window.scrollTo(0, 0);
@@ -206,6 +230,20 @@ function render(reason = 'state') {
       )
     );
   }
+}
+
+const ROUTE_TITLES = {
+  agenda: 'nav.agenda',
+  patients: 'nav.patients',
+  stock: 'nav.stock',
+  costs: 'nav.costs',
+  menu: 'nav.more',
+};
+
+function titleOf(route) {
+  if (route.name === 'patient') return route.params.id;
+  if (route.name === 'admin') return t('admin.title');
+  return t(ROUTE_TITLES[route.name] || 'nav.patients');
 }
 
 function root() {

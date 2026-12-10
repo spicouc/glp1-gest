@@ -1,4 +1,10 @@
-// Encaminador hash: #/ , #/p/:id , #/p/:id/:tab , #/p/:id/more/:secció
+// Encaminador hash. Rutes globals (mode clínica) + fitxa del pacient:
+//   #/               → «Avui» (agenda de TOTS els pacients)      ← portada
+//   #/pacients       → llistat (només identitat)
+//   #/plomes         → inventari global de plomes
+//   #/costos         → costos i compres
+//   #/mes            → ajustaments, còpies, administració
+//   #/p/:id[/:tab[/secció]] → fitxa del pacient (Ara · Registre · Calendari · Més)
 // Cada canvi de ruta provoca un re-render complet (l'app és petita i local).
 //
 // La fitxa del pacient té 4 pestanyes i una sola pantalla d'entrada:
@@ -38,17 +44,41 @@ function parsePatient(parts) {
   return { name: 'patient', params: { id, tab: tab || 'now', section } };
 }
 
+/** Rutes que porten la navegació inferior global. */
+export const NAV_ROUTES = ['agenda', 'patients', 'stock', 'costs', 'menu'];
+
 export function parseHash(hash = window.location.hash) {
   const raw = (hash || '').replace(/^#/, '');
   const parts = raw.split('/').filter(Boolean);
   if (parts[0] === 'p' && parts[1]) return parsePatient(parts);
   if (parts[0] === 'admin') return { name: 'admin', params: {} };
   if (parts[0] === 'backup') return { name: 'backup', params: {} };
-  return { name: 'patients', params: {} };
+  if (parts[0] === 'pacients') return { name: 'patients', params: {} };
+  if (parts[0] === 'plomes') return { name: 'stock', params: {} };
+  if (parts[0] === 'costos') return { name: 'costs', params: {} };
+  if (parts[0] === 'mes') return { name: 'menu', params: {} };
+  // '' i 'avui' → portada de la clínica
+  return { name: 'agenda', params: {} };
+}
+
+export function agendaPath() {
+  return '#/';
 }
 
 export function patientsPath() {
-  return '#/';
+  return '#/pacients';
+}
+
+export function stockPath() {
+  return '#/plomes';
+}
+
+export function costsPath() {
+  return '#/costos';
+}
+
+export function menuPath() {
+  return '#/mes';
 }
 
 export function patientPath(id, tab = 'now') {

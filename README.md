@@ -81,6 +81,8 @@ npm test               # tests unitaris: model, càlcul, pla, plomes, sync, cat�
                        #   migració v3, estats, fases, inventari, pla sense ploma,
                        #   dates i el «seam» glp1.today (116)
 npm run e2e            # proves de navegador: arrenca la PILA AÏLLADA (:8098)
+                       #   agenda.mjs  portada «Avui»: hero, grups, registrar
+                       #               des de l'agenda, navegació i tema fosc
                        #   now.mjs     fitxa en dues capes: pantalla «Ara» mínima,
                        #               4 pestanyes, «Més» i rutes antigues
                        #   smoke.mjs   flux complet per la UI
@@ -183,11 +185,13 @@ js/
     migrations.js               cadena de migracions d'esquema (schemaVersion)
   ui/                           INTERFÍCIE
     dom.js modal.js state.js router.js
-    components/                 summary, registerFlow, daySheet, adminForm,
-                                backup, presets
-    views/                      patients, patient (capçalera + pestanyes),
-                                now (entrada), direct (Registre), more (Més),
-                                calendar, treatment, pens, health, history
+    components/                 summary, registerFlow, globalNav, daySheet,
+                                adminForm, backup, presets
+    views/                      agenda (portada), patients, patient (capçalera +
+                                pestanyes), now (entrada), direct (Registre),
+                                more (Més), stock (inventari global), costs,
+                                menu (Més global), calendar, treatment, pens,
+                                health, history
 docker-compose.yml              pila de producció (glp1 + glp1-api)
 docker-compose.e2e.yml          pila E2E aïllada (:8098, volum propi)
 test/                           tests unitaris + acceptació (node --test)
@@ -206,15 +210,52 @@ projecte amb arquitectura, no del bundler.
 
 ---
 
-## Pantalla inicial (llistat de pacients)
+## Portada «Avui»: l'agenda de la clínica (`#/`)
+
+En obrir l'app **no es veu una llista, sinó què toca fer** (`js/ui/views/agenda.js`):
+
+```
+        DV · 27 DE NOVEMBRE DE 2026
+            2 dosis avui
+  0 AVUI   1 ENDARRERIDES   3 PRÒXIMES   1 ALERTES
+  ─────────────────────────────────────────────
+  ENDARRERIDES
+  [ P-014 · Maria Puig   Fa 3 dies   30 clics ] [Registrar]
+  A PUNT DE PUNXAR
+  [ P-002 · Joan Serra   Avui        60 clics ] [Registrar]
+```
+
+- **Grups**: `Endarrerides` · `A punt de punxar` · `Pròximes (7 dies)` ·
+  `Sense tractament actiu`.
+- **Hero**: data del dia + comptador de dosis d'avui, endarrerides, pròximes i
+  alertes bloquejants (el recompte també surt com a indicador a la navegació).
+- **Registrar des d'aquí** fa exactament el mateix camí que des de la fitxa
+  (`registerFlow` → `createQuickAdmin`): confirma **dosi · data · ploma** i
+  ofereix `Desfés`.
+- El que NO surt aquí: saldo, inventari ni costos (tenen pestanya pròpia).
+
+## Navegació global (5 seccions)
+
+Barra inferior fixa a totes les seccions globals (`js/ui/components/globalNav.js`);
+**la fitxa del pacient no la porta** (allà hi ha les seves 4 pestanyes):
+
+| Secció | Ruta | Què hi ha |
+|---|---|---|
+| **Avui** | `#/` | l'agenda de dalt |
+| **Pacients** | `#/pacients` | llistat (només identitat) |
+| **Plomes** | `#/plomes` | inventari GLOBAL: totes les plomes de tots els pacients, saldo, caducitat i valor |
+| **Costos** | `#/costos` | total, despeses del mes, cost per pacient i per dosi, llistat de compres, export CSV |
+| **Més** | `#/mes` | aparença (clar/fosc/sistema), còpies, administració, sortida |
+
+## Llistat de pacients (`#/pacients`)
 
 La llista **només identifica el pacient**: codi, nom, any de naixement (si n'hi
 ha) i l'estat *Arxivat*. Cap dada derivada (fàrmac, dosi, ploma, saldo,
 alertes) — **i tampoc no apareixen en entrar a la fitxa**: allà només hi ha la
 propera dosi i el botó (vegeu *Fitxa en dues capes*).
 
-Accions per pacient: `Entra a la fitxa` · `Edita` · `Arxiva`/`Desarxiva` ·
-**`Esborra`** · `Exporta`.
+Accions per pacient: `Entra a la fitxa` (text) + `Edita` · `Arxiva`/`Desarxiva` ·
+**`Esborra`** · `Exporta` com a botons d'icona amb etiqueta accessible.
 
 - **Esborrar** demana confirmació explícita amb recompte (*«Vols esborrar
   permanentment P-001? Es perdran 2 tractaments, 7 administracions i 4 dates

@@ -10,6 +10,13 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Seguiment GLP-1 / GIP</title>
   <link rel="stylesheet" href="./css/app.css">
+  <script>
+    // Tema desat (Clar/Fosc/Sistema) abans del primer pintat.
+    try {
+      var th = localStorage.getItem('glp1.theme');
+      if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th;
+    } catch (e) { /* mode privat */ }
+  </script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%234f46e5'/><path d='M28 68l14-40M56 28h16v44M56 50h16' stroke='white' stroke-width='8' stroke-linecap='round' fill='none'/></svg>">
 </head>
 <body>
